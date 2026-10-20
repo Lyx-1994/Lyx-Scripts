@@ -1474,21 +1474,21 @@
       </version>
     </reapack>
     <reapack name="MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks.lua" type="script" desc="MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Buss Driver/MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/MB_Buss%20Driver%28LYX%20mod%29%20-%20Routing%20Utility%20GUI%20Manager%20Tool%20-%20Batch%20add%20or%20remove%20sends%20or%20receives%20on%20selected%20tracks.lua</source>
-        <source file="../Buss Driver/bussdriver_logo_nobg.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/bussdriver_logo_nobg.png</source>
-        <source file="../Buss Driver/gen_midi_off.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/gen_midi_off.png</source>
-        <source file="../Buss Driver/gen_midi_on.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/gen_midi_on.png</source>
-        <source file="../Buss Driver/gen_mono_off.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/gen_mono_off.png</source>
-        <source file="../Buss Driver/gen_mono_on.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/gen_mono_on.png</source>
-        <source file="../Buss Driver/gen_phase_off.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/gen_phase_off.png</source>
-        <source file="../Buss Driver/gen_phase_on.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/gen_phase_on.png</source>
-        <source file="../Buss Driver/gnu_license_v3.txt">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/gnu_license_v3.txt</source>
-        <source file="../Buss Driver/mb-dev-functions.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/mb-dev-functions.lua</source>
-        <source file="../Buss Driver/rtk.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/rtk.lua</source>
-        <source file="../Buss Driver/serpent.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/serpent.lua</source>
-        <source file="../Buss Driver/table_mute_off.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/table_mute_off.png</source>
-        <source file="../Buss Driver/table_mute_on.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Buss%20Driver/table_mute_on.png</source>
+      <version name="2026.10.20.0947" author="Lyx" time="2026-10-20T09:47:59Z">
+        <source main="main" file="../Buss Driver/MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/MB_Buss%20Driver%28LYX%20mod%29%20-%20Routing%20Utility%20GUI%20Manager%20Tool%20-%20Batch%20add%20or%20remove%20sends%20or%20receives%20on%20selected%20tracks.lua</source>
+        <source file="../Buss Driver/bussdriver_logo_nobg.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/bussdriver_logo_nobg.png</source>
+        <source file="../Buss Driver/gen_midi_off.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/gen_midi_off.png</source>
+        <source file="../Buss Driver/gen_midi_on.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/gen_midi_on.png</source>
+        <source file="../Buss Driver/gen_mono_off.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/gen_mono_off.png</source>
+        <source file="../Buss Driver/gen_mono_on.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/gen_mono_on.png</source>
+        <source file="../Buss Driver/gen_phase_off.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/gen_phase_off.png</source>
+        <source file="../Buss Driver/gen_phase_on.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/gen_phase_on.png</source>
+        <source file="../Buss Driver/gnu_license_v3.txt">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/gnu_license_v3.txt</source>
+        <source file="../Buss Driver/mb-dev-functions.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/mb-dev-functions.lua</source>
+        <source file="../Buss Driver/rtk.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/rtk.lua</source>
+        <source file="../Buss Driver/serpent.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/serpent.lua</source>
+        <source file="../Buss Driver/table_mute_off.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/table_mute_off.png</source>
+        <source file="../Buss Driver/table_mute_on.png">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/Buss%20Driver/table_mute_on.png</source>
       </version>
     </reapack>
     <reapack name="Lyx_Theme Layout Modifier.lua" type="script" desc="Lyx_Theme Layout Modifier">
@@ -1498,8 +1498,8 @@
       </version>
     </reapack>
     <reapack name="neutronic_Quick Adder 2.lua" type="script" desc="neutronic_Quick Adder 2">
-      <version name="2026.10.20.0912" author="Lyx" time="2026-10-20T09:12:58Z">
-        <source main="main" file="../neutronic_Quick Adder (Lyx mod)/neutronic_Quick Adder 2.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/4a036ecbf378bb1474695630270f35c0568dc155/neutronic_Quick%20Adder%20%28Lyx%20mod%29/neutronic_Quick%20Adder%202.lua</source>
+      <version name="2026.10.20.0947" author="Lyx" time="2026-10-20T09:47:59Z">
+        <source main="main" file="../neutronic_Quick Adder (Lyx mod)/neutronic_Quick Adder 2.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/b9f72554675c72b8d7b41aaf11343f982bd88e8b/neutronic_Quick%20Adder%20%28Lyx%20mod%29/neutronic_Quick%20Adder%202.lua</source>
       </version>
     </reapack>
   </category>
