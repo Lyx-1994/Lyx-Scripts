@@ -429,8 +429,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Global theme manager.lua" type="script" desc="Lyx_Global theme manager">
-      <version name="2026.10.21.0552" author="Lyx" time="2026-10-21T05:52:19Z">
-        <source main="main" file="../Lyx_Global theme manager.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/c5e4de4e62ad962940159b5ee42788b1cd9e31f7/Lyx_Global%20theme%20manager.lua</source>
+      <version name="2026.10.21.0604" author="Lyx" time="2026-10-21T06:04:55Z">
+        <source main="main" file="../Lyx_Global theme manager.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/02154ab3564aa9ba162eb3043695809b1cf27520/Lyx_Global%20theme%20manager.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Glue items or join midi items.lua" type="script" desc="Lyx_Glue items or join midi items">
@@ -1474,8 +1474,8 @@
       </version>
     </reapack>
     <reapack name="_Lyx_Theme.lua" type="script" desc="_Lyx_Theme">
-      <version name="2026.10.21.0545" author="Lyx" time="2026-10-21T05:45:31Z">
-        <source file="../_lib/_Lyx_Theme.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/79434b74957460e0dafac8548cbb88c31ee7bb4d/_lib/_Lyx_Theme.lua</source>
+      <version name="2026.10.21.0604" author="Lyx" time="2026-10-21T06:04:55Z">
+        <source file="../_lib/_Lyx_Theme.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/02154ab3564aa9ba162eb3043695809b1cf27520/_lib/_Lyx_Theme.lua</source>
       </version>
     </reapack>
     <reapack name="MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks.lua" type="script" desc="MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks">
