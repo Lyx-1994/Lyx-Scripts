@@ -429,8 +429,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Global theme manager.lua" type="script" desc="Lyx_Global theme manager">
-      <version name="2026.10.21.0705" author="Lyx" time="2026-10-21T07:05:12Z">
-        <source main="main" file="../Lyx_Global theme manager.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/9986ae085e5cd784ee9ede08fb6ea0f418c19bcd/Lyx_Global%20theme%20manager.lua</source>
+      <version name="2026.10.21.0732" author="Lyx" time="2026-10-21T07:32:29Z">
+        <source main="main" file="../Lyx_Global theme manager.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bf5b7c3231d0d1648b4a53a2cb23abde07a9200b/Lyx_Global%20theme%20manager.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Glue items or join midi items.lua" type="script" desc="Lyx_Glue items or join midi items">
