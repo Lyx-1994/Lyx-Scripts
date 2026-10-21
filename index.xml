@@ -429,8 +429,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Global theme manager.lua" type="script" desc="Lyx_Global theme manager">
-      <version name="2026.10.20.0755" author="Lyx" time="2026-10-20T07:55:58Z">
-        <source main="main" file="../Lyx_Global theme manager.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/609ec119695b85612af6f7dc8fc65a0023076605/Lyx_Global%20theme%20manager.lua</source>
+      <version name="2026.10.21.0344" author="Lyx" time="2026-10-21T03:44:24Z">
+        <source main="main" file="../Lyx_Global theme manager.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/b5b599c89f355dff8b62e6bfafb0337cddd52fbb/Lyx_Global%20theme%20manager.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Glue items or join midi items.lua" type="script" desc="Lyx_Glue items or join midi items">
@@ -1443,6 +1443,11 @@
         <source main="main" file="../Lyx_split items and select right.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/Lyx_split%20items%20and%20select%20right.lua</source>
       </version>
     </reapack>
+    <reapack name="Realauncher 2.5.2 (Lyx mod).lua" type="script" desc="Realauncher 2.5.2 (Lyx mod)">
+      <version name="2026.10.21.0344" author="Lyx" time="2026-10-21T03:44:24Z">
+        <source main="main" file="../Realauncher 2.5.2 (Lyx mod).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/b5b599c89f355dff8b62e6bfafb0337cddd52fbb/Realauncher%202.5.2%20%28Lyx%20mod%29.lua</source>
+      </version>
+    </reapack>
     <reapack name="_Lyx_FXState.lua" type="script" desc="_Lyx_FXState">
       <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
         <source file="../_lib/_Lyx_FXState.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/a9306c3a51f6a2b7a6405d608cd629df6c7f2316/_lib/_Lyx_FXState.lua</source>
@@ -1469,8 +1474,8 @@
       </version>
     </reapack>
     <reapack name="_Lyx_Theme.lua" type="script" desc="_Lyx_Theme">
-      <version name="2026.10.20.0755" author="Lyx" time="2026-10-20T07:55:58Z">
-        <source file="../_lib/_Lyx_Theme.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/609ec119695b85612af6f7dc8fc65a0023076605/_lib/_Lyx_Theme.lua</source>
+      <version name="2026.10.21.0344" author="Lyx" time="2026-10-21T03:44:24Z">
+        <source file="../_lib/_Lyx_Theme.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/b5b599c89f355dff8b62e6bfafb0337cddd52fbb/_lib/_Lyx_Theme.lua</source>
       </version>
     </reapack>
     <reapack name="MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks.lua" type="script" desc="MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks">
