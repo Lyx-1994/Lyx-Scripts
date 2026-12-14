@@ -66,8 +66,9 @@ for folder, main_file in sorted(BUNDLES.items()):
     ts = datetime.fromisoformat(t).astimezone(timezone.utc)
     bundles.append((main_file, sorted(parts), h, ts))
 cats["Main"] = []
-# third-party scripts bundled with the library (MIT): shipped inside the _Lyx_HOME package, used when not installed
-EXTRA = {"_lib/_Lyx_HOME.lua": [f for f in files if f.startswith("_lib/deps/") and f.endswith(".lua")]}
+# files shipped inside the _Lyx_HOME package: bundled third-party scripts (MIT) + the macOS input dialog
+EXTRA = {"_lib/_Lyx_HOME.lua": [f for f in files if f.startswith("_lib/deps/") and f.endswith(".lua")]
+                                + [f for f in files if f == "_lib/lyx_input_dialog.js"]}  # macOS input dialog
 
 for f in files:
     p = pick(f)

@@ -2728,8 +2728,9 @@ local FUN={}
 
     -- Drop-in replacement for reaper.GetUserInputs() — ReaImGui-based.
     -- Signature:  ok, csv = FUN.GetUserInputs(title, num_inputs, captions_csv, retvals_csv [, opts])
-    -- opts (optional): { bg_color, text_color, accent, scale, native }  overrides ExtState
-    -- Global theme stored via SetExtState in section "Lyx_GetUserInputs".
+    -- opts (optional): { bg_color, text_color, accent, scale, native, imgui }  overrides the Lyx theme
+    -- Colours / size follow the Lyx Global Theme Manager (_Lyx_Theme). On macOS the dialog is a
+    -- native Cocoa window (lyx_input_dialog.js) so IME candidates show; elsewhere (or opts.imgui) ReaImGui.
     -- ImGui needs defer frames, so the ImGui dialog only shows when called inside
     -- FUN.run(...). Called synchronously (or without ReaImGui / with opts.native),
     -- it falls back to the native reaper.GetUserInputs, so plain scripts still work.
@@ -2737,8 +2738,12 @@ local FUN={}
         opts = opts or {}
         local SECTION = "Lyx_GetUserInputs"
 
-        -- needs ReaImGui 0.10+ (CreateFontFromFile, PushFont with size...); older -> native dialog
-        if opts.native or not reaper.ImGui_CreateFontFromFile or not coroutine.isyieldable() then
+        local here    = debug.getinfo(1, "S").source:match("^@?(.*[/\\])") or ""
+        local mac_js  = here.."lyx_input_dialog.js"
+        local os_name = reaper.GetOS()
+        local use_mac = (os_name:find("OSX") or os_name:find("mac")) and not opts.imgui and reaper.file_exists(mac_js)
+        -- ImGui needs ReaImGui 0.10+ (CreateFontFromFile, PushFont with size...); otherwise -> REAPER's dialog
+        if opts.native or not coroutine.isyieldable() or not (use_mac or reaper.ImGui_CreateFontFromFile) then
             return reaper.GetUserInputs(title or "", num_inputs, captions_csv or "", retvals_csv or "")
         end
 
@@ -2789,15 +2794,19 @@ local FUN={}
         for i = #captions + 1, num_inputs do captions[i] = "Field "..i end
         for i = #defaults + 1, num_inputs do defaults[i] = "" end
 
-        ---------- theme (ExtState + opts overrides) ----------
-        local function loadNum(k, d)
-            local s = reaper.GetExtState(SECTION, k); local v = tonumber(s); return v or d
+        for i = 1, num_inputs do captions[i] = captions[i]:match("^%s*(.-)%s*$") end -- padding spaces only helped REAPER's own dialog
+
+        ---------- theme: Lyx Global Theme Manager, opts override ----------
+        if FUN._Theme == nil then
+            local ok, T = pcall(dofile, here.."_Lyx_Theme.lua")
+            FUN._Theme = ok and T or false
         end
-        local function saveNum(k, v) reaper.SetExtState(SECTION, k, tostring(v), true) end
-        local bg     = opts.bg_color   or loadNum("bg",     0x1E1E2E)
-        local fg     = opts.text_color or loadNum("fg",     0xCDD6F4)
-        local accent = opts.accent     or loadNum("accent", 0x89B4FA)
-        local scale  = opts.scale      or loadNum("scale",  1.0)
+        local th = FUN._Theme and FUN._Theme.get() or {}
+        local tc, tr = th.colors or {}, th.rounding or {}
+        local bg     = opts.bg_color   or tc.bg     or 0x1E1E2E
+        local fg     = opts.text_color or tc.text   or 0xCDD6F4
+        local accent = opts.accent     or tc.accent or 0x89B4FA
+        local scale  = opts.scale      or th.scale  or 1.0
         if scale < 0.5 then scale = 0.5 elseif scale > 2.5 then scale = 2.5 end
 
         ---------- color helpers ----------
@@ -2811,6 +2820,50 @@ local FUN={}
         end
         -- 0xRRGGBB -> 0xRRGGBBAA (ImGui colour format), opaque
         local function rgba(h) return ((h & 0xFFFFFF) << 8) | 0xFF end
+        local frame_c  = th.frame  and th.frame.color  or mix(bg, 0x000000, 0.25)
+        local button_c = th.button and th.button.color or mix(bg, fg, 0.15)
+
+        ---------- macOS: native Cocoa dialog in another process; wait for it here (inside FUN.run) ----------
+        if use_mac then
+            local function js(v) return '"'..(tostring(v):gsub('[%c"\\]', function(c) return ("\\u%04x"):format(c:byte()) end))..'"' end
+            local function arr(t) local o = {} for i = 1, num_inputs do o[i] = js(t[i] or "") end return "["..table.concat(o, ",").."]" end
+            local function q(v) return "'"..(v:gsub("'", "'\\''")).."'" end
+            local font_name = th.font and th.font.name or ""
+            if font_name:find("[/\\]") then font_name = "" end -- a font file path: Cocoa uses the system font
+            local base = os.tmpname(); os.remove(base)
+            local fin, fout = base..".json", base..".out"
+            local f = io.open(fin, "w")
+            if f then
+                f:write("{", table.concat({
+                    '"title":'..js(title or "Lyx"), '"captions":'..arr(captions), '"values":'..arr(defaults),
+                    '"bg":'..math.floor(bg), '"text":'..math.floor(fg), '"accent":'..math.floor(accent),
+                    '"frame":'..math.floor(frame_c), '"button":'..math.floor(button_c),
+                    '"font":'..js(font_name), '"font_px":'..math.floor((th.font and th.font.size or 14) * scale + 0.5),
+                    '"r_frame":'..(tr.frame or 6), '"r_button":'..(tr.button or 6), '"spacing":'..(th.spacing or 8),
+                    '"extra_w":'..math.floor(extrawidth), '"saved":'..js(reaper.GetExtState(SECTION, "mac_win")),
+                }, ","), "}")
+                f:close()
+                -- a crashed dialog still answers (CANCEL), so the wait below always ends
+                os.execute(("(osascript -l JavaScript %s %s %s >/dev/null 2>&1 || echo CANCEL > %s) &")
+                    :format(q(mac_js), q(fin), q(fout), q(fout)))
+                local out
+                repeat
+                    coroutine.yield()
+                    local fo = io.open(fout, "r")
+                    if fo then out = fo:read("a"); fo:close() end
+                until out and out ~= ""
+                os.remove(fin); os.remove(fout)
+                local status, pos, rest = out:match("^(%u+)\n?([^\n]*)\n?(.*)$")
+                if pos and pos ~= "" then reaper.SetExtState(SECTION, "mac_win", pos, true) end
+                if status ~= "OK" then return false, retvals_csv or "" end
+                local vals = split_by(rest or "", "\30")
+                for i = 1, num_inputs do vals[i] = vals[i] or "" end
+                return true, table.concat(vals, sep, 1, num_inputs)
+            end
+            if not reaper.ImGui_CreateFontFromFile then
+                return reaper.GetUserInputs(title or "", num_inputs, captions_csv, retvals_csv or "")
+            end
+        end
 
         ---------- context + font ----------
         local ctx  = reaper.ImGui_CreateContext(title or "Lyx")
@@ -2841,15 +2894,12 @@ local FUN={}
         local ok_result, csv_result = false, retvals_csv or ""
         local closed = false
         local first_frame = true
-        local settings_open = false
+        local content_h, cur_w -- ImGui window: height of the content, width to remember
         -- macOS IME confirm-Enter leaks through as a real Enter key. We ignore
         -- Enter for a short window after any text change (an IME commit changes
         -- text on the same/adjacent frame), so picking candidates won't submit.
         local last_change_t = -1
         local IME_GUARD = 0.25
-        -- manual field focus (keyboard nav is disabled, so we drive Tab ourselves)
-        local active_idx = 1
-        local want_focus = nil
         -- Enter/Esc only count after they've been seen released once. A dialog
         -- opened right after another one would otherwise catch the still-held
         -- Enter that closed the previous dialog and submit instantly.
@@ -2876,11 +2926,11 @@ local FUN={}
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_WindowBg(),       rgba(bg))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_PopupBg(),        rgba(mix(bg, 0x000000, 0.1)))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(),           rgba(fg))
-            reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBg(),        rgba(mix(bg, 0x000000, 0.25)))
+            reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBg(),        rgba(frame_c))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBgHovered(), rgba(mix(bg, fg, 0.12)))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBgActive(),  rgba(mix(bg, accent, 0.25)))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(),         rgba(mix(bg, fg, 0.2)))
-            reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(),         rgba(mix(bg, fg, 0.15)))
+            reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(),         rgba(button_c))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonHovered(),  rgba(mix(bg, fg, 0.28)))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(),   rgba(mix(bg, accent, 0.4)))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TextSelectedBg(), rgba(mix(bg, accent, 0.6)))
@@ -2896,15 +2946,15 @@ local FUN={}
             reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FramePadding(),  6 * scale, 5 * scale)
             local NVAR = 6
 
-            local win_flags = reaper.ImGui_WindowFlags_AlwaysAutoResize()
-                            | reaper.ImGui_WindowFlags_NoCollapse()
+            -- resizable in width; height pinned to the content measured last frame
+            if first_frame then
+                reaper.ImGui_SetNextWindowSize(ctx, tonumber(reaper.GetExtState(SECTION, "win_w")) or 0, 0)
+            end
+            reaper.ImGui_SetNextWindowSizeConstraints(ctx, 260 * scale, content_h or 0, 1e5, content_h or 1e5)
+            local win_flags = reaper.ImGui_WindowFlags_NoCollapse()
             local visible, open = reaper.ImGui_Begin(ctx, (title or "Lyx").."###lyx_getuserinputs",
                                                      true, win_flags)
             if visible then
-                -- NoTabStop on every item: ImGui's own tabbing has no targets
-                -- (it would land on Set/OK/Cancel); Tab is handled manually below.
-                reaper.ImGui_PushItemFlag(ctx, reaper.ImGui_ItemFlags_NoTabStop(), true)
-
                 -- compute label column width from longest caption
                 local label_w = 1
                 for i = 1, num_inputs do
@@ -2914,36 +2964,17 @@ local FUN={}
                 local gap     = 12 * scale
                 local field_w = (240 + extrawidth/2) * scale
 
-                -- top-right Set button
-                local avail_w = reaper.ImGui_GetContentRegionAvail(ctx)
-                local set_w   = reaper.ImGui_CalcTextSize(ctx, "Set") + 16 * scale
-                reaper.ImGui_SetCursorPosX(ctx, reaper.ImGui_GetCursorPosX(ctx) + math.max(0, avail_w - set_w))
-                if reaper.ImGui_Button(ctx, "Set", set_w) then
-                    settings_open = true
-                    reaper.ImGui_OpenPopup(ctx, "Settings")
-                end
-
                 -- input rows
                 for i = 1, num_inputs do
                     reaper.ImGui_AlignTextToFramePadding(ctx)
                     reaper.ImGui_Text(ctx, captions[i])
                     reaper.ImGui_SameLine(ctx, label_w + gap)
-                    reaper.ImGui_SetNextItemWidth(ctx, field_w)
-                    if want_focus == i or (first_frame and i == 1) then
-                        reaper.ImGui_SetKeyboardFocusHere(ctx)
-                    end
+                    reaper.ImGui_SetNextItemWidth(ctx, first_frame and field_w or -1) -- then fill the window width
+                    if first_frame and i == 1 then reaper.ImGui_SetKeyboardFocusHere(ctx) end
                     local chg, nv = reaper.ImGui_InputText(ctx, "##field"..i, values[i])
                     if chg then values[i] = nv; last_change_t = reaper.time_precise() end
-                    if reaper.ImGui_IsItemActive(ctx) then active_idx = i end
                 end
-                want_focus = nil
-
-                -- Tab / Shift+Tab cycles fields (wraps around). Focus lands next
-                -- frame via SetKeyboardFocusHere, which also selects the text.
-                if not settings_open and reaper.ImGui_IsKeyPressed(ctx, reaper.ImGui_Key_Tab(), false) then
-                    local step = reaper.ImGui_IsKeyDown(ctx, reaper.ImGui_Mod_Shift()) and -1 or 1
-                    want_focus = (active_idx - 1 + step) % num_inputs + 1
-                end
+                -- Tab / Shift+Tab: ImGui's own tabbing (buttons below are NoTabStop, so it only cycles the fields)
 
                 -- submit / cancel on Enter / Esc.
                 -- Skip Enter right after a text change so IME candidate-confirm
@@ -2952,7 +2983,7 @@ local FUN={}
                 if not (reaper.ImGui_IsKeyDown(ctx, K_enter) or reaper.ImGui_IsKeyDown(ctx, K_kpenter)) then enter_armed = true end
                 if not reaper.ImGui_IsKeyDown(ctx, K_esc) then esc_armed = true end
 
-                if not settings_open then
+                do
                     local enter = reaper.ImGui_IsKeyPressed(ctx, K_enter, false)
                                or reaper.ImGui_IsKeyPressed(ctx, K_kpenter, false)
                     if enter and enter_armed and (reaper.time_precise() - last_change_t) > IME_GUARD then
@@ -2969,38 +3000,21 @@ local FUN={}
                 reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonHovered(), rgba(mix(accent, 0xFFFFFF, 0.2)))
                 reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(),  rgba(mix(accent, 0x000000, 0.2)))
                 reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(),          rgba(bg))
+                reaper.ImGui_PushItemFlag(ctx, reaper.ImGui_ItemFlags_NoTabStop(), true)
                 if reaper.ImGui_Button(ctx, "OK", 80 * scale) then submitOK() end
                 reaper.ImGui_PopStyleColor(ctx, 4)
                 reaper.ImGui_SameLine(ctx)
                 if reaper.ImGui_Button(ctx, "Cancel", 80 * scale) then closed = true end
 
-                -- settings popup (theme + scale)
-                if reaper.ImGui_BeginPopup(ctx, "Settings") then
-                    local cf = reaper.ImGui_ColorEditFlags_NoInputs()
-                             | reaper.ImGui_ColorEditFlags_NoAlpha()
-                    local c, v
-                    c, v = reaper.ImGui_ColorEdit3(ctx, "Background", bg, cf)
-                    if c then bg = v;     reaper.SetExtState(SECTION, "bg",     tostring(bg),     true) end
-                    c, v = reaper.ImGui_ColorEdit3(ctx, "Text", fg, cf)
-                    if c then fg = v;     reaper.SetExtState(SECTION, "fg",     tostring(fg),     true) end
-                    c, v = reaper.ImGui_ColorEdit3(ctx, "Accent", accent, cf)
-                    if c then accent = v; reaper.SetExtState(SECTION, "accent", tostring(accent), true) end
-                    reaper.ImGui_SetNextItemWidth(ctx, 160 * scale)
-                    c, v = reaper.ImGui_SliderDouble(ctx, "Scale", scale, 0.5, 2.5, "%.1fx")
-                    if c then
-                        scale = (v < 0.5) and 0.5 or (v > 2.5 and 2.5 or v)
-                        reaper.SetExtState(SECTION, "scale", tostring(scale), true)
-                    end
-                    reaper.ImGui_EndPopup(ctx)
-                else
-                    settings_open = false
-                end
+                reaper.ImGui_PopItemFlag(ctx)
+                local _, pad_y = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding())
+                local _, gap_y = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_ItemSpacing())
+                content_h = reaper.ImGui_GetCursorPosY(ctx) + pad_y - gap_y
 
                 -- track window position for persistence
                 local wx, wy = reaper.ImGui_GetWindowPos(ctx)
                 if wx and wy then cur_x, cur_y = math.floor(wx), math.floor(wy) end
-
-                reaper.ImGui_PopItemFlag(ctx)
+                cur_w = math.floor((reaper.ImGui_GetWindowSize(ctx)))
                 reaper.ImGui_End(ctx) -- ReaImGui: End only when Begin returned true
             end
 
@@ -3019,6 +3033,7 @@ local FUN={}
             reaper.SetExtState(SECTION, "win_x", tostring(cur_x), true)
             reaper.SetExtState(SECTION, "win_y", tostring(cur_y), true)
         end
+        if cur_w then reaper.SetExtState(SECTION, "win_w", tostring(cur_w), true) end
         return ok_result, csv_result
     end
 
