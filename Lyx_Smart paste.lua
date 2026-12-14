@@ -196,8 +196,7 @@
             reaper.Main_OnCommand(cmd,0)--paste focus track FX chain
         
         elseif state == "Focus FX Data" then
-            cmd=r.ScriptID("Lyx Scripts/Lyx_Paste focus FX state.lua")
-            reaper.Main_OnCommand(cmd,0)--paste focus FX data
+            require("_lib._Lyx_FXState").paste()--paste focus FX data (library: no separate package needed)
         
         end  
         

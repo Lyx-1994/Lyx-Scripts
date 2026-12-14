@@ -82,6 +82,24 @@
     end
 
     --------------
+    -- REAPER can report an open FX as "no longer focused" (parm 1) while its window is the active one,
+    -- e.g. when the plug-in's own GUI holds the keyboard: count that as focused too
+    local function FXWindowActive(tri, iti, tki, fx)
+        if not reaper.JS_Window_GetForeground then return false end
+        local fg = reaper.JS_Window_GetForeground()
+        local tr = (tri == -1) and reaper.GetMasterTrack(0) or reaper.GetTrack(0, tri)
+        if not (fg and tr) then return false end
+        if  iti >= 0 then
+            local it = reaper.GetTrackMediaItem(tr, iti)
+            local tk = it and reaper.GetMediaItemTake(it, tki)
+            if not tk then return false end
+            return fg == reaper.TakeFX_GetFloatingWindow(tk, fx)
+                or (reaper.CF_GetTakeFXChain ~= nil and fg == reaper.CF_GetTakeFXChain(tk))
+        end
+        return fg == reaper.TrackFX_GetFloatingWindow(tr, fx)
+            or (reaper.CF_GetTrackFXChain ~= nil and fg == reaper.CF_GetTrackFXChain(tr))
+    end
+
     local function main()
     
         local tr_n,it_n,FX,_,razor,razorMap,win,cmd,state,copy_chart,env_detail
@@ -93,9 +111,8 @@
         copy_chart={"Copy Track","Copy Item","Copy Razor area","Copy Envelope","Copy Track's FX Chain","Copy Focus FX Data"}
         win=reaper.BR_GetMouseCursorContext()
         
-        if  FX and parm ~= 1 then  
-            cmd=r.ScriptID("Lyx Scripts/Lyx_Copy focus FX state.lua")
-            reaper.Main_OnCommand(cmd,0) --copy focus FX data
+        if  FX and (parm & 1 == 0 or FXWindowActive(trackidx,itemidx,takeidx,fxidx)) then
+            require("_lib._Lyx_FXState").copy() --copy focus FX data (library: no separate package needed)
             state=6
             
         elseif razor then
