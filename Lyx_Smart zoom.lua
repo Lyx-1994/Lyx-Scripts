@@ -3,6 +3,10 @@
   package.path = package.path..";"..script_path.."?.lua"
   local r=require("_lib._Lyx_HOME")
   
+  -----CUSTOM---
+  view_gap = 1.1
+
+
   -----------------------------------SAVE SCREEN POSITION-------------------------------------------------
   local function SaveScreenPosition(Start,End)
       
@@ -28,13 +32,13 @@
   -------------------------------------------MAIN-------------------------------------------------
   local function main()
       
-      local it_n,razor,razorMap,Start,End,S,E,s,e,s_point,e_point,S_s,E_e
+      local it_n,razor,razorMap,Start,End,S,E,s,e,s_point,e_point,S_s,E_e,length
       
       razor,razorMap=r.GetRazorEdits(clear)
 
       Start, End = reaper.GetSet_LoopTimeRange2(0, false, false, 0, 0, false)
       
-      S,E=reaper.BR_GetArrangeView(0)
+      view_S, view_E=reaper.BR_GetArrangeView(0)
       
       it_n=reaper.CountSelectedMediaItems(0) 
       
@@ -42,7 +46,7 @@
           s,e=razorMap.min,razorMap.max
       elseif  it_n>0 then 
           s,e=r.GetProjectLength(it_n>0)
-      elseif Start~=End and Start > S and E > End then
+      elseif Start~=End then 
           s=Start
           e=End 
       else
@@ -52,18 +56,19 @@
           return
       end
       
-      s_point=s-(e-s)*0.1
-      e_point=e+(e-s)*0.1
+      length = (e-s)
+      s_point = math.max( 0, s - length * (view_gap-1))
+      e_point = e + length * (view_gap-1)
       
-      S_s=math.abs(S-s_point)
-      E_e=math.abs(E-e_point)
+      S_s = math.abs(view_S - s_point) < 0.5
+      E_e = math.abs(view_E - e_point) < 0.5
       
-      if  math.max(0.001,math.abs(S_s-E_e))== 0.001 then-- and math.min(0.001,E_e) == E_e then
+      if  S_s  and E_e then
           LoadScreenPosition()
           SaveScreenPosition(S,E)
-      else
+        else
           SaveScreenPosition()
-          reaper.BR_SetArrangeView(0,s-(e-s)*0.1,e+(e-s)*0.1)
+          reaper.BR_SetArrangeView(0, s_point, e_point)
       end
   
   end
