@@ -252,7 +252,14 @@ function T.changed()
 end
 
 function T.open_manager()
-    local id = R.AddRemoveReaScript(true, 0, HERE .. "Lyx_Global theme manager.lua", true)
+    local path = HERE .. "Lyx_Global theme manager.lua"
+    if not R.file_exists(path) then -- its own ReaPack package: say so instead of doing nothing
+        local has_rp = R.ReaPack_BrowsePackages ~= nil
+        R.MB("Lyx Global Theme Manager is not installed." .. (has_rp and "\nInstall it in the next window." or ""), "Lyx Scripts", 0)
+        if has_rp then R.ReaPack_BrowsePackages("Lyx_Global theme manager") end
+        return
+    end
+    local id = R.AddRemoveReaScript(true, 0, path, true)
     if id ~= 0 then R.Main_OnCommand(id, 0) end
 end
 

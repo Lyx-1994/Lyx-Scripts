@@ -32,7 +32,8 @@ function run(argv) {
   const P = Math.round(14 * s), GAPX = Math.round(12 * s), GAPY = Math.round((cfg.spacing || 8) * s);
   const ROW = Math.round(fpx * 2), BTN_H = Math.round(fpx * 2), BTN_W = Math.round(80 * s);
 
-  let font = cfg.font ? $.NSFont.fontWithNameSize(cfg.font, fpx) : null;
+  // theme font "" = PingFang, like the ImGui GUIs (_Lyx_GUI)
+  let font = $.NSFont.fontWithNameSize(cfg.font || 'PingFangTC-Regular', fpx);
   if (!font || font.isNil()) font = $.NSFont.systemFontOfSize(fpx);
 
   const app = $.NSApplication.sharedApplication;
