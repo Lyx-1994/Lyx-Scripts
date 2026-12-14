@@ -9,12 +9,23 @@
 -- @provides
 --   Modules/*.lua
 --   Fonts/*.ttf
---   JSFX/*.jsfx
 --   FXChains/*.RfxChain
---   [effect] JSFX/*.jsfx
+--   Deps/*.lua
 
 local r = reaper
-dofile(r.GetResourcePath() .. '/Scripts/ReaTeam Extensions/API/imgui.lua')('0.9.3')
+-- ReaImGui is a binary extension: the only thing that can't be bundled
+if not r.ImGui_GetVersion then
+    if r.ReaPack_BrowsePackages then
+        r.ShowMessageBox("Lyx FX Router needs ReaImGui.\nInstall it in the next window, then restart REAPER.", "ReaImGui required", 0)
+        r.ReaPack_BrowsePackages('"ReaImGui: ReaScript binding for Dear ImGui"')
+    else
+        r.ShowMessageBox("Lyx FX Router needs ReaImGui.\nhttps://github.com/cfillion/reaimgui/releases", "ReaImGui required", 0)
+    end
+    return
+end
+local IMGUI_SHIM = r.ImGui_GetBuiltinPath and (r.ImGui_GetBuiltinPath() .. '/imgui.lua')
+    or (r.GetResourcePath() .. '/Scripts/ReaTeam Extensions/API/imgui.lua')
+dofile(IMGUI_SHIM)('0.9.3')
 local ImGui     = {}
 local track_api = {}
 local take_api  = {}
@@ -54,76 +65,40 @@ if v_major < 7 or (v_major == 7 and v_minor < 11) then
     return
 end
 
--- JSFX paths
-local saike_splitter_path = reaper_path .. "/Effects/Saike Tools/Basics/BandSplitter.jsfx"
-local lfos_path           = reaper_path .. "/Effects/ReaTeam JSFX/Modulation/snjuk2_LFO.jsfx"
-local splitters_path      = reaper_path ..
-    "/Effects/Suzuki Scripts/lewloiwc's Splitter Suite/lewloiwc_frequency_splitter.jsfx"
+-- bundled deps (Deps/): Sexan's FX parser + file manager, and the helper JSFX
+local fx_browser_script_path = script_path .. "Deps/Sexan_FX_Browser_ParserV7.lua"
+local fm_script_path         = script_path .. "Deps/FileManager.lua"
+FXCHAIN_DIR                  = "../" .. script_path:sub(#reaper_path + 2) .. "FXChains/" -- relative to <resource>/FXChains
 
-
---local fx_browser_script_path = "C:/Users/Gokily/Documents/ReaGit/ReaScripts/FX/Sexan_FX_Browser_ParserV7.lua" -- DEV
---local fm_script_path         = "C:/Users/Gokily/Documents/ReaGit/ReaScripts/ImGui_Tools/FileManager.lua" -- DEV
-local fx_browser_script_path = reaper_path .. "/Scripts/Sexan_Scripts/FX/Sexan_FX_Browser_ParserV7.lua"
-local fm_script_path         = reaper_path .. "/Scripts/Sexan_Scripts/ImGui_Tools/FileManager.lua"
-
-function ThirdPartyDeps()
-    local reapack_process
-    local repos = {
-        { name = "Saike Tools",    url = 'https://raw.githubusercontent.com/JoepVanlier/JSFX/master/index.xml' },
-        { name = "Suzuki Scripts", url = "https://github.com/Suzuki-Re/Suzuki-Scripts/raw/master/index.xml" },
-    }
-
-    for i = 1, #repos do
-        local retinfo, url, enabled, autoInstall = r.ReaPack_GetRepositoryInfo(repos[i].name)
-        if not retinfo then
-            retval, error = r.ReaPack_AddSetRepository(repos[i].name, repos[i].url, true, 0)
-            reapack_process = true
+-- copy bundled JSFX into <resource>/Effects at the same relative paths (files already there are left alone)
+local function InstallBundledFX(src, dst)
+    local copied
+    for i = 0, math.huge do
+        local f = r.EnumerateFiles(src, i)
+        if not f then break end
+        if f:sub(1, 1) ~= "." and not r.file_exists(dst .. "/" .. f) then
+            r.RecursiveCreateDirectory(dst, 0)
+            local fi, fo = io.open(src .. "/" .. f, "rb"), io.open(dst .. "/" .. f, "wb")
+            if fi and fo then
+                fo:write(fi:read("a"))
+                copied = true
+            end
+            if fi then fi:close() end
+            if fo then fo:close() end
         end
     end
-
-    -- ADD NEEDED REPOSITORIES
-    if reapack_process then
-        --r.ShowMessageBox("Added Third-Party ReaPack Repositories", "ADDING REPACK REPOSITORIES", 0)
-        r.ReaPack_ProcessQueue(true)
-        reapack_process = nil
+    for i = 0, math.huge do
+        local d = r.EnumerateSubdirectories(src, i)
+        if not d then break end
+        copied = InstallBundledFX(src .. "/" .. d, dst .. "/" .. d) or copied
     end
+    return copied
+end
+if InstallBundledFX(script_path .. "Deps/Effects", reaper_path .. "/Effects") then
+    r.SetExtState("LYX_FX_ROUTER", "UPDATEFX", "true", false)
 end
 
-local function CheckDeps()
-    --'Sexan FX Browser Parser V7' OR 'Sexan ImGui FileManager' OR 'Dear Imgui' OR 'Saike 4-pole BandSplitter'
-    ThirdPartyDeps()
-    local deps = {}
-
-    if not r.ImGui_GetVersion then
-        deps[#deps + 1] = '"Dear Imgui"'
-    end
-    if not r.file_exists(fx_browser_script_path) then
-        deps[#deps + 1] = '"FX Browser Parser V7"'
-    end
-    if not r.file_exists(fm_script_path) then
-        deps[#deps + 1] = '"Sexan ImGui FileManager"'
-    end
-    if not r.file_exists(lfos_path) then
-        deps[#deps + 1] = '"Snjuk2"'
-    end
-    if not r.file_exists(splitters_path) then
-        deps[#deps + 1] = [["lewloiwc's Splitter Suite"]]
-    end
-    if not r.file_exists(saike_splitter_path) then
-        deps[#deps + 1] = '"Saike 4-pole BandSplitter"'
-        r.SetExtState("LYX_FX_ROUTER", "UPDATEFX", "true", false)
-    end
-
-    if #deps ~= 0 then
-        r.ShowMessageBox("Need Additional Packages.\nPlease Install it in next window", "MISSING DEPENDENCIES", 0)
-        r.ReaPack_BrowsePackages(table.concat(deps, " OR "))
-        return true
-    end
-end
-
-if CheckDeps() then return end
-
-dofile(r.GetResourcePath() .. '/Scripts/ReaTeam Extensions/API/imgui.lua')('0.8.7')
+dofile(IMGUI_SHIM)('0.8.7')
 --if ThirdPartyDeps() then return end
 
 ctx = ImGui.CreateContext('Lyx FX Router')
@@ -188,6 +163,16 @@ require("Modules/Canvas")
 require("Modules/ContainerCode")
 require("Modules/Functions")
 FLUX = require("Modules/flux")
+
+-- JSFX copied in this session aren't in REAPER's JS list until restart: retry by file path
+for _, api in ipairs({ track_api, take_api }) do
+    local add = api.AddByName
+    api.AddByName = function(t, name, ...)
+        local idx = add(t, name, ...)
+        if idx < 0 and JS_PATH[name] then idx = add(t, JS_PATH[name], ...) end
+        return idx
+    end
+end
 
 -- first run: take the behaviour settings of the original ParaNormal FX Router (colours now follow the Lyx theme)
 local MIGRATED_FROM_SEXAN = false

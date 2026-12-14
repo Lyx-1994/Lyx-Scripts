@@ -35,3 +35,5 @@ Lyx_Switch between Mixer-Arrange view (Link folder track) 2.lua
 
 # release plan: business notes, local only
 RELEASE_PLAN.md
+# FX Router: parser caches (rebuilt per machine)
+Lyx FX Router/Deps/*.txt

@@ -196,6 +196,11 @@ local HELPERS = {
     },
 }
 
+JS_PATH = {} -- "JS:<desc>" -> "JS:<file path>", fallback for AddByName (see main script)
+for _, h in ipairs(HELPERS) do
+    if h.fx and h.alt_name then JS_PATH[h.fx] = "JS:" .. h.alt_name end
+end
+
 local my_jsfx = {
     ["Sexan_Scripts/ParanormalFX/JSFX/MSMidFX.jsfx"] = "MS Mid FX",
     ["Sexan_Scripts/ParanormalFX/JSFX/MSSideFX.jsfx"] = "MS Side FX",
@@ -907,80 +912,80 @@ function DrawFXList()
     if r.ImGui_BeginMenu(ctx, "Processing Setups") then
         r.ImGui_SeparatorText(ctx, "Stock")
         if r.ImGui_Selectable(ctx, "3-Band Splitter Stock") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/3BANDSTOCK.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "3BANDSTOCK.RfxChain"
             AddFX(chain_src)
         end
-        DndAddFX_SRC("../Scripts/Sexan_Scripts/ParanormalFX/FXChains/3BANDSTOCK.RfxChain")
+        DndAddFX_SRC(FXCHAIN_DIR .. "3BANDSTOCK.RfxChain")
         if r.ImGui_Selectable(ctx, "4-Band Splitter Stock") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/4BANDSTOCK.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "4BANDSTOCK.RfxChain"
             AddFX(chain_src)
         end
-        DndAddFX_SRC("../Scripts/Sexan_Scripts/ParanormalFX/FXChains/4BANDSTOCK.RfxChain")
+        DndAddFX_SRC(FXCHAIN_DIR .. "4BANDSTOCK.RfxChain")
         if r.ImGui_Selectable(ctx, "5-Band Splitter Stock") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/5BANDSTOCK.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "5BANDSTOCK.RfxChain"
             AddFX(chain_src)
         end
-        DndAddFX_SRC("../Scripts/Sexan_Scripts/ParanormalFX/FXChains/5BANDSTOCK.RfxChain")
+        DndAddFX_SRC(FXCHAIN_DIR .. "5BANDSTOCK.RfxChain")
         r.ImGui_SeparatorText(ctx, "Linear Phase · 24/12 dB Slope")
         if r.ImGui_Selectable(ctx, "2-Band Splitter Advance") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/SAIKE_2_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "SAIKE_2_SETUP.RfxChain"
             AddFX(chain_src)
         end
-        DndAddFX_SRC("../Scripts/Sexan_Scripts/ParanormalFX/FXChains/SAIKE_2_SETUP.RfxChain")
+        DndAddFX_SRC(FXCHAIN_DIR .. "SAIKE_2_SETUP.RfxChain")
         if r.ImGui_Selectable(ctx, "3-Band Splitter Advance") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/SAIKE_3_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "SAIKE_3_SETUP.RfxChain"
             AddFX(chain_src)
         end
-        DndAddFX_SRC("../Scripts/Sexan_Scripts/ParanormalFX/FXChains/SAIKE_3_SETUP.RfxChain")
+        DndAddFX_SRC(FXCHAIN_DIR .. "SAIKE_3_SETUP.RfxChain")
         if r.ImGui_Selectable(ctx, "4-Band Splitter Advance") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/SAIKE_4_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "SAIKE_4_SETUP.RfxChain"
             AddFX(chain_src)
         end
-        DndAddFX_SRC("../Scripts/Sexan_Scripts/ParanormalFX/FXChains/SAIKE_4_SETUP.RfxChain")
+        DndAddFX_SRC(FXCHAIN_DIR .. "SAIKE_4_SETUP.RfxChain")
         if r.ImGui_Selectable(ctx, "5-Band Splitter Advance") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/SAIKE_5_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "SAIKE_5_SETUP.RfxChain"
             AddFX(chain_src)
         end
-        DndAddFX_SRC("../Scripts/Sexan_Scripts/ParanormalFX/FXChains/SAIKE_5_SETUP.RfxChain")
+        DndAddFX_SRC(FXCHAIN_DIR .. "SAIKE_5_SETUP.RfxChain")
         r.ImGui_SeparatorText(ctx, "Custom Advance")
         if r.ImGui_Selectable(ctx, "2-4 Band Configurable Mode Splitter") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/LEWLOIWC_2_4_MODE_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "LEWLOIWC_2_4_MODE_SETUP.RfxChain"
             AddFX(chain_src)
         end
         if r.ImGui_Selectable(ctx, "2 Band/Notch Splitter") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/LEWLOIWC_2_BANDNOTCH_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "LEWLOIWC_2_BANDNOTCH_SETUP.RfxChain"
             AddFX(chain_src)
         end
         if r.ImGui_Selectable(ctx, "2 Comb/Phaser Splitter") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/LEWLOIWC_2_COMBPHASE_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "LEWLOIWC_2_COMBPHASE_SETUP.RfxChain"
             AddFX(chain_src)
         end
         if r.ImGui_Selectable(ctx, "3 Band Minimal Phase Splitter") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/LEWLOIWC_3_MIN_PHASE_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "LEWLOIWC_3_MIN_PHASE_SETUP.RfxChain"
             AddFX(chain_src)
         end
 
         r.ImGui_SeparatorText(ctx, "Amplitude")
         if r.ImGui_Selectable(ctx, "Transient Splitter") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/LEWLOIWC_TRANSIENT_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "LEWLOIWC_TRANSIENT_SETUP.RfxChain"
             AddFX(chain_src)
         end
         if r.ImGui_Selectable(ctx, "Gate Splitter") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/LEWLOIWC_GATE_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "LEWLOIWC_GATE_SETUP.RfxChain"
             AddFX(chain_src)
         end
         if r.ImGui_Selectable(ctx, "Envelope Splitter") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/LEWLOIWC_ENVELOPE_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "LEWLOIWC_ENVELOPE_SETUP.RfxChain"
             AddFX(chain_src)
         end
-        DndAddFX_SRC("../Scripts/Sexan_Scripts/ParanormalFX/FXChains/SAIKE_5_SETUP.RfxChain")
+        DndAddFX_SRC(FXCHAIN_DIR .. "SAIKE_5_SETUP.RfxChain")
 
         r.ImGui_SeparatorText(ctx, "Mid-Side")
         if r.ImGui_Selectable(ctx, "Mid-Side Setup") then
-            local chain_src = "../Scripts/Sexan_Scripts/ParanormalFX/FXChains/MS_SETUP.RfxChain"
+            local chain_src = FXCHAIN_DIR .. "MS_SETUP.RfxChain"
             AddFX(chain_src)
         end
-        DndAddFX_SRC("../Scripts/Sexan_Scripts/ParanormalFX/FXChains/MS_SETUP.RfxChain")
+        DndAddFX_SRC(FXCHAIN_DIR .. "MS_SETUP.RfxChain")
 
         r.ImGui_EndMenu(ctx)
     end
