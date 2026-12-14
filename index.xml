@@ -943,8 +943,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Smart Copy.lua" type="script" desc="Lyx_Smart Copy">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Smart Copy.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Smart%20Copy.lua</source>
+      <version name="2026.12.14.1759" author="Lyx" time="2026-12-14T17:59:43Z">
+        <source main="main" file="../Lyx_Smart Copy.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/c0753be0959837079663c569068631cc4a3f06ed/Lyx_Smart%20Copy.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Smart Cut.lua" type="script" desc="Lyx_Smart Cut">
@@ -973,8 +973,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Smart paste.lua" type="script" desc="Lyx_Smart paste">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Smart paste.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Smart%20paste.lua</source>
+      <version name="2026.12.14.1759" author="Lyx" time="2026-12-14T17:59:43Z">
+        <source main="main" file="../Lyx_Smart paste.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/c0753be0959837079663c569068631cc4a3f06ed/Lyx_Smart%20paste.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Smart select all.lua" type="script" desc="Lyx_Smart select all">
