@@ -68,7 +68,7 @@ local function fit_loop(notes, L)
     return out, #notes - #out
 end
 
-if not reaper then -- self-check: lua5.4 "Lyx_Insert free fall midi notes .lua"
+if not reaper then -- self-check: lua5.4 "Lyx_Insert free fall midi notes.lua"
     local b = bounces({ first = 1, e = 0.5, v0 = 100, vfloor = 1, curve = 1, min_gap = 0.1, len_pct = 0.5 })
     assert(#b == 5 and b[2].t == 1 and b[3].t == 1.5 and b[5].t == 1.875)
     assert(b[1].vel == 100 and b[2].vel == 50 and b[3].vel == 25)

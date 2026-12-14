@@ -24,6 +24,11 @@ ABOUT = (r"{\rtf1 {\fonttbl {\f0 Helvetica;}} \f0\fs24 "
 
 def git(*a): return subprocess.check_output(["git", *a], text=True)
 
+# renamed scripts keep their old ReaPack package name, so a sync updates them in place (shown under the new name).
+# map lives in the fixer script that also re-points shortcuts: tools/Lyx_Fix renamed scripts (2026-12).lua
+OLD_NAME = {new: old for old, new in re.findall(r'\{ "([^"]+)", "([^"]+)" \}',
+            open("tools/Lyx_Fix renamed scripts (2026-12).lua", encoding="utf-8").read())}
+
 # Private code lives between LYX_PRIVATE markers; the git clean filter strips it on add.
 # ponytail: the filter is per-clone config (git config filter.lyxprivate.clean ...), this catches a clone without it.
 if subprocess.run(["git", "grep", "--cached", "-q", "LYX_PRIVATE_" + "BEGIN", "--", "*.lua"]).returncode == 0:
@@ -89,7 +94,8 @@ for cat in sorted(cats):
         url = f"https://github.com/{REPO}/raw/{h}/{quote(f)}"
         m = f" main={quoteattr(main)}" if main else ""
         if cat == "Main": m += f" file={quoteattr('../' + f)}"  # Scripts/Lyx Scripts/<name> or _lib/<name>
-        out.append(f"    <reapack name={quoteattr(name)} type=\"script\" desc={quoteattr(name[:-4])}>")
+        elif name in OLD_NAME: m += f" file={quoteattr(name)}"  # package keeps the old name, file gets the new one
+        out.append(f"    <reapack name={quoteattr(OLD_NAME.get(name, name))} type=\"script\" desc={quoteattr(name[:-4])}>")
         out.append(f"      <version name=\"{ts:%Y.%m.%d.%H%M}\" author=\"Lyx\" time=\"{ts:%Y-%m-%dT%H:%M:%SZ}\">")
         out.append(f"        <source{m}>{escape(url)}</source>")
         for x in EXTRA.get(f, []):

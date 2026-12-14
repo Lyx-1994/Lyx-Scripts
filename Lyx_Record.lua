@@ -288,7 +288,7 @@
             RestoreItemColor(color_itemz) 
             RestoreItemTheme()
              
-            if auto_color then api.cmd(r.ScriptID("Lyx Scripts/Lyx_Set random color .lua"),0) end --change color
+            if auto_color then api.cmd(r.ScriptID("Lyx Scripts/Lyx_Set random color.lua"),0) end --change color
             if auto_group and api.csi(0)>1 then api.cmd(40032,0) end --group items
             
             local rec_point = api.load("Record - Again point",pro_name)

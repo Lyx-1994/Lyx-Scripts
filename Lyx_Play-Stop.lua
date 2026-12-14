@@ -196,7 +196,7 @@
             RestorItemColor(color_itemz)
             
             if auto_group and api.csi(0)>1 then api.cmd(40032,0) end --group items
-            if auto_color then api.cmd(r.ScriptID("Lyx Scripts/Lyx_Set random color .lua"),0) end --change color
+            if auto_color then api.cmd(r.ScriptID("Lyx Scripts/Lyx_Set random color.lua"),0) end --change color
             
             local rec_point = api.load("Record - Again point",pro_name,rec_point)
             SelectRecMIDIitem(midi_tr,P,rec_point)

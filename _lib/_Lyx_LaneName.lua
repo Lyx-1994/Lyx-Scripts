@@ -1,5 +1,5 @@
 -- Track versions: show the playing lane's name in the track name.
--- Position / style are set only by "Lyx_Track versions alternatve-create new version.lua"
+-- Position / style are set only by "Lyx_Track versions alternative-create new version.lua"
 -- (ExtState "Lyx" / "lane_name_position", "lane_name_style"); every other script just reads them.
 --   position: -1 = hidden, 0 = at the start, 1 = at the end (default)
 --   style:    "｜" = "Vox ｜ 2" (default), "()" = "Vox   ( 2 )", "[]" = "Vox   [ 2 ]"

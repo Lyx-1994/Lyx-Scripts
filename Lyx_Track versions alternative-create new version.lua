@@ -61,7 +61,7 @@ local function next_number(names)
     return tostring(mx + 1)
 end
 
-if not reaper then -- self-check: lua "Lyx_Track versions alternatve-create new version.lua"
+if not reaper then -- self-check: lua "Lyx_Track versions alternative-create new version.lua"
     assert(next_name("3", { "1", "2", "3" }) == "4")
     assert(next_name("2", { "1", "2", "3" }) == "2 - a")
     assert(next_name("2", { "1", "2", "2 - a", "3" }) == "2 - b")

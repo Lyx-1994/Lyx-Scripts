@@ -55,7 +55,7 @@
             end
             api.stv(bus,'I_CUSTOMCOLOR',first_color)
         elseif new_color then
-            api.cmd(r.ScriptID("Lyx Scripts/Lyx_Set random color .lua"),0)--set random color
+            api.cmd(r.ScriptID("Lyx Scripts/Lyx_Set random color.lua"),0)--set random color
         end
         
         api.pur(-1)
