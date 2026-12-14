@@ -9,9 +9,47 @@
 
     --type part of your MIDI device names above (as shown in Preferences > MIDI Inputs), separate with ","
 
+    -- no hard-coded names: pick devices from a menu (first run, or Shift held), remembered in ExtState
+    local EXT = "Lyx_MIDIReset"
+    local function Setup(current)
+        local devs, sel = {}, {}
+        for dev = 0, reaper.GetNumMIDIInputs() - 1 do
+            local ok, name = reaper.GetMIDIInputName(dev, "")
+            if ok and name ~= "" then devs[#devs + 1] = name end
+        end
+        for _, n in ipairs(current) do
+            sel[n] = true
+            local found = false
+            for _, d in ipairs(devs) do if d == n then found = true end end
+            if not found then devs[#devs + 1] = n end -- saved but unplugged right now
+        end
+        if #devs == 0 then
+            reaper.MB("No MIDI inputs found.", "Reset MIDI devices on reconnect", 0)
+            return
+        end
+        while true do
+            local items = { "#Reset on reconnect:" }
+            for _, n in ipairs(devs) do items[#items + 1] = (sel[n] and "!" or "") .. n end
+            items[#items + 1] = "" -- separator
+            items[#items + 1] = "Start"
+            local c = gfx.showmenu(table.concat(items, "|"))
+            if c == 0 then return end
+            if c == #devs + 2 then break end
+            local n = devs[c - 1]
+            if n then sel[n] = not sel[n] or nil end
+        end
+        local list = {}
+        for _, n in ipairs(devs) do if sel[n] then list[#list + 1] = n end end
+        reaper.SetExtState(EXT, "names", table.concat(list, "\n"), true)
+        return list
+    end
+
     if #NAMES == 0 then
-        reaper.MB('Open this script and add your MIDI device names to NAMES.', 'Lyx Scripts', 0)
-        return
+        local saved = reaper.GetExtState(EXT, "names")
+        for n in saved:gmatch("[^\n]+") do NAMES[#NAMES + 1] = n end
+        local shift = reaper.JS_Mouse_GetState and reaper.JS_Mouse_GetState(8) & 8 == 8
+        if #NAMES == 0 or shift then NAMES = Setup(NAMES) or {} end
+        if #NAMES == 0 then return end
     end
 
 
