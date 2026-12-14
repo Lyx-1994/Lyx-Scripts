@@ -988,8 +988,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Smart zoom.lua" type="script" desc="Lyx_Smart zoom">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Smart zoom.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Smart%20zoom.lua</source>
+      <version name="2026.12.14.1818" author="Lyx" time="2026-12-14T18:18:42Z">
+        <source main="main" file="../Lyx_Smart zoom.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/5df5d2244d12161aa9e982d6c7ca12ac26a505e1/Lyx_Smart%20zoom.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Solo selected or under mouse tracks.lua" type="script" desc="Lyx_Solo selected or under mouse tracks">
