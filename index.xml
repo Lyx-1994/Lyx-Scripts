@@ -392,11 +392,6 @@
         <source main="main" file="../Lyx_ESC.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f3e16d01760c17bc8938fb14877c5ae4a98a112d/Lyx_ESC.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Edit- Move notes up one octave.lua" type="script" desc="Lyx_Edit- Move notes up one octave">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Edit- Move notes up one octave.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Edit-%20Move%20notes%20up%20one%20octave.lua</source>
-      </version>
-    </reapack>
     <reapack name="Lyx_FFMPEG replace audio in video(McS).lua" type="script" desc="Lyx_FFMPEG replace audio in video(McS)">
       <version name="2026.11.03.1514" author="Lyx" time="2026-11-03T15:14:19Z">
         <source main="main" file="../Lyx_FFMPEG replace audio in video(McS).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/3fe00bb13b7eb7a6ee36fd1612148e6d06454121/Lyx_FFMPEG%20replace%20audio%20in%20video%28McS%29.lua</source>
