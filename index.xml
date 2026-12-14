@@ -708,8 +708,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Reset all midi device in background.lua" type="script" desc="Lyx_Reset all midi device in background">
-      <version name="2026.11.03.1514" author="Lyx" time="2026-11-03T15:14:19Z">
-        <source main="main" file="../Lyx_Reset all midi device in background.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/3fe00bb13b7eb7a6ee36fd1612148e6d06454121/Lyx_Reset%20all%20midi%20device%20in%20background.lua</source>
+      <version name="2026.12.14.1721" author="Lyx" time="2026-12-14T17:21:08Z">
+        <source main="main" file="../Lyx_Reset all midi device in background.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/537a5ab224a13f6d000275cb5e8bcbfc2bce1745/Lyx_Reset%20all%20midi%20device%20in%20background.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Reset midi input octave.lua" type="script" desc="Lyx_Reset midi input octave">
