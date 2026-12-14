@@ -253,7 +253,18 @@ end
 
 function T.open_manager()
     local path = HERE .. "Lyx_Global theme manager.lua"
-    if not R.file_exists(path) then -- its own ReaPack package: say so instead of doing nothing
+    if not R.file_exists(path) then
+        -- not next to _lib (copied by hand into another folder?): run it from wherever the Action List has it
+        local kb = io.open(R.GetResourcePath() .. "/reaper-kb.ini")
+        if kb then
+            for line in kb:lines() do
+                local id = line:match('^SCR %d+ 0 (%S+) "[^"]*" "[^"]*Lyx_Global theme manager%.lua"')
+                local cmd = id and R.NamedCommandLookup("_" .. id) or 0
+                if cmd ~= 0 then kb:close(); R.Main_OnCommand(cmd, 0); return end
+            end
+            kb:close()
+        end
+        -- not installed at all (it is its own ReaPack package): say so instead of doing nothing
         local has_rp = R.ReaPack_BrowsePackages ~= nil
         R.MB("Lyx Global Theme Manager is not installed." .. (has_rp and "\nInstall it in the next window." or ""), "Lyx Scripts", 0)
         if has_rp then R.ReaPack_BrowsePackages("Lyx_Global theme manager") end
