@@ -96,8 +96,9 @@ function LyxFontName()
     local name = G.theme.font.name
     if name ~= "" then return name end
     local os_name = r.GetOS()
-    if os_name:find("OSX") or os_name:find("mac") then return "/System/Library/Fonts/PingFang.ttc" end
-    if os_name:find("Win") then return "C:/Windows/Fonts/msjh.ttc" end
+    -- family names, not .ttc paths: older ReaImGui can't load font collections from file
+    if os_name:find("OSX") or os_name:find("mac") then return "PingFang TC" end
+    if os_name:find("Win") then return "Microsoft JhengHei" end
     return "sans-serif"
 end
 
