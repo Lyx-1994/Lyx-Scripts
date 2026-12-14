@@ -1454,8 +1454,8 @@
       </version>
     </reapack>
     <reapack name="_Lyx_Theme.lua" type="script" desc="_Lyx_Theme">
-      <version name="2026.12.14.1744" author="Lyx" time="2026-12-14T17:44:48Z">
-        <source file="../_lib/_Lyx_Theme.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/66d78df501231b66499f0003a5bad6dfde86417e/_lib/_Lyx_Theme.lua</source>
+      <version name="2026.12.14.1748" author="Lyx" time="2026-12-14T17:48:54Z">
+        <source file="../_lib/_Lyx_Theme.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/03e7050a59d41c862abd7b4e4eb7ab0e8f9d8ef8/_lib/_Lyx_Theme.lua</source>
       </version>
     </reapack>
     <reapack name="MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks.lua" type="script" desc="MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks">
