@@ -30,9 +30,9 @@
         <source main="midi_editor">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/MIDI%20Editor/Lyx_Insert%20cc%2064%20at%20selected%20notes.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Inset cc events at the start and the end of selected notes.lua" type="script" desc="Lyx_Inset cc events at the start and the end of selected notes">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="midi_editor">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/MIDI%20Editor/Lyx_Inset%20cc%20events%20at%20the%20start%20and%20the%20end%20of%20selected%20notes.lua</source>
+    <reapack name="Lyx_Inset cc events at the start and the end of selected notes.lua" type="script" desc="Lyx_Insert cc events at the start and the end of selected notes">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="midi_editor" file="Lyx_Insert cc events at the start and the end of selected notes.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/MIDI%20Editor/Lyx_Insert%20cc%20events%20at%20the%20start%20and%20the%20end%20of%20selected%20notes.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Join notes or move notes right.lua" type="script" desc="Lyx_Join notes or move notes right">
@@ -327,9 +327,9 @@
         <source main="main" file="../Lyx_Colorize razor area as good section.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/54d9fcceb323901f052d01f0dc458f1613a8b448/Lyx_Colorize%20razor%20area%20as%20good%20section.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Colorized selected items by their source name.lua" type="script" desc="Lyx_Colorized selected items by their source name">
-      <version name="2026.10.19.1033" author="Lyx" time="2026-10-19T10:33:27Z">
-        <source main="main" file="../Lyx_Colorized selected items by their source name.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/54d9fcceb323901f052d01f0dc458f1613a8b448/Lyx_Colorized%20selected%20items%20by%20their%20source%20name.lua</source>
+    <reapack name="Lyx_Colorized selected items by their source name.lua" type="script" desc="Lyx_Colorize selected items by their source name">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Colorize selected items by their source name.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Colorize%20selected%20items%20by%20their%20source%20name.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Copy focus FX state.lua" type="script" desc="Lyx_Copy focus FX state">
@@ -338,8 +338,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Create a group and send to it.lua" type="script" desc="Lyx_Create a group and send to it">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Create a group and send to it.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Create%20a%20group%20and%20send%20to%20it.lua</source>
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Create a group and send to it.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Create%20a%20group%20and%20send%20to%20it.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Create a twin brother for selected parent track.lua" type="script" desc="Lyx_Create a twin brother for selected parent track">
@@ -347,9 +347,9 @@
         <source main="main" file="../Lyx_Create a twin brother for selected parent track.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/1aecc5763c30ac54f69706800ff64e82dce4eb64/Lyx_Create%20a%20twin%20brother%20for%20selected%20parent%20track.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Create fade or crossfade to select items.lua" type="script" desc="Lyx_Create fade or crossfade to select items">
-      <version name="2026.11.27.2001" author="Lyx" time="2026-11-27T20:01:29Z">
-        <source main="main" file="../Lyx_Create fade or crossfade to select items.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Create%20fade%20or%20crossfade%20to%20select%20items.lua</source>
+    <reapack name="Lyx_Create fade or crossfade to select items.lua" type="script" desc="Lyx_Create fade or crossfade to selected items">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Create fade or crossfade to selected items.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Create%20fade%20or%20crossfade%20to%20selected%20items.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Create new MIDI track.lua" type="script" desc="Lyx_Create new MIDI track">
@@ -362,9 +362,9 @@
         <source main="main" file="../Lyx_Create new audio track.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Create%20new%20audio%20track.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Create new recieve track and send select track to it.lua" type="script" desc="Lyx_Create new recieve track and send select track to it">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Create new recieve track and send select track to it.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Create%20new%20recieve%20track%20and%20send%20select%20track%20to%20it.lua</source>
+    <reapack name="Lyx_Create new recieve track and send select track to it.lua" type="script" desc="Lyx_Create new receive track and send selected track to it">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Create new receive track and send selected track to it.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Create%20new%20receive%20track%20and%20send%20selected%20track%20to%20it.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Create tempo envelope to time selection.lua" type="script" desc="Lyx_Create tempo envelope to time selection">
@@ -427,9 +427,9 @@
         <source main="main" file="../Lyx_Glue items, ignoring time selection.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/1aecc5763c30ac54f69706800ff64e82dce4eb64/Lyx_Glue%20items%2C%20ignoring%20time%20selection.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Go to begining or loop point start.lua" type="script" desc="Lyx_Go to begining or loop point start">
-      <version name="2026.11.03.1514" author="Lyx" time="2026-11-03T15:14:19Z">
-        <source main="main" file="../Lyx_Go to begining or loop point start.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/3fe00bb13b7eb7a6ee36fd1612148e6d06454121/Lyx_Go%20to%20begining%20or%20loop%20point%20start.lua</source>
+    <reapack name="Lyx_Go to begining or loop point start.lua" type="script" desc="Lyx_Go to beginning or loop point start">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Go to beginning or loop point start.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Go%20to%20beginning%20or%20loop%20point%20start.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Go to cursor position and toggle auto-view-scroll.lua" type="script" desc="Lyx_Go to cursor position and toggle auto-view-scroll">
@@ -457,9 +457,9 @@
         <source main="main" file="../Lyx_Insert empty space at edit cursor or razor area.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Insert%20empty%20space%20at%20edit%20cursor%20or%20razor%20area.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Insert free fall midi notes .lua" type="script" desc="Lyx_Insert free fall midi notes ">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Insert free fall midi notes .lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Insert%20free%20fall%20midi%20notes%20.lua</source>
+    <reapack name="Lyx_Insert free fall midi notes .lua" type="script" desc="Lyx_Insert free fall midi notes">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Insert free fall midi notes.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Insert%20free%20fall%20midi%20notes.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Insert marker at cursor.lua" type="script" desc="Lyx_Insert marker at cursor">
@@ -477,9 +477,9 @@
         <source main="main" file="../Lyx_Insert region from time selection or items and edit....lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/1aecc5763c30ac54f69706800ff64e82dce4eb64/Lyx_Insert%20region%20from%20time%20selection%20or%20items%20and%20edit....lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Insert tempo &amp; time signatue change marker at edit cursor and reset 0：00.lua" type="script" desc="Lyx_Insert tempo &amp; time signatue change marker at edit cursor and reset 0：00">
-      <version name="2026.10.19.0611" author="Lyx" time="2026-10-19T06:11:16Z">
-        <source main="main" file="../Lyx_Insert tempo &amp; time signatue change marker at edit cursor and reset 0：00.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/1aecc5763c30ac54f69706800ff64e82dce4eb64/Lyx_Insert%20tempo%20%26%20time%20signatue%20change%20marker%20at%20edit%20cursor%20and%20reset%200%EF%BC%9A00.lua</source>
+    <reapack name="Lyx_Insert tempo &amp; time signatue change marker at edit cursor and reset 0：00.lua" type="script" desc="Lyx_Insert tempo &amp; time signature change marker at edit cursor and reset 0：00">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Insert tempo &amp; time signature change marker at edit cursor and reset 0：00.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Insert%20tempo%20%26%20time%20signature%20change%20marker%20at%20edit%20cursor%20and%20reset%200%EF%BC%9A00.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Insert tempo marker at edit cursor and reset 0：00.lua" type="script" desc="Lyx_Insert tempo marker at edit cursor and reset 0：00">
@@ -492,14 +492,14 @@
         <source main="main" file="../Lyx_Invert track selection or items in selected track selection.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/1aecc5763c30ac54f69706800ff64e82dce4eb64/Lyx_Invert%20track%20selection%20or%20items%20in%20selected%20track%20selection.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Loop item .lua" type="script" desc="Lyx_Loop item ">
-      <version name="2026.10.19.1033" author="Lyx" time="2026-10-19T10:33:27Z">
-        <source main="main" file="../Lyx_Loop item .lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/54d9fcceb323901f052d01f0dc458f1613a8b448/Lyx_Loop%20item%20.lua</source>
+    <reapack name="Lyx_Loop item .lua" type="script" desc="Lyx_Loop item">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Loop item.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Loop%20item.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Move Cursor backward 1 bars.lua" type="script" desc="Lyx_Move Cursor backward 1 bars">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Move Cursor backward 1 bars.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Move%20Cursor%20backward%201%20bars.lua</source>
+    <reapack name="Lyx_Move Cursor backward 1 bars.lua" type="script" desc="Lyx_Move Cursor backward 1 bar">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Move Cursor backward 1 bar.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Move%20Cursor%20backward%201%20bar.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Move Cursor backward 4 bars.lua" type="script" desc="Lyx_Move Cursor backward 4 bars">
@@ -512,9 +512,9 @@
         <source main="main" file="../Lyx_Move Cursor backward 8 bars.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Move%20Cursor%20backward%208%20bars.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Move Cursor forward 1 bars.lua" type="script" desc="Lyx_Move Cursor forward 1 bars">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Move Cursor forward 1 bars.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Move%20Cursor%20forward%201%20bars.lua</source>
+    <reapack name="Lyx_Move Cursor forward 1 bars.lua" type="script" desc="Lyx_Move Cursor forward 1 bar">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Move Cursor forward 1 bar.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Move%20Cursor%20forward%201%20bar.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Move Cursor forward 4 bars.lua" type="script" desc="Lyx_Move Cursor forward 4 bars">
@@ -547,9 +547,9 @@
         <source main="main" file="../Lyx_Move left edge of selected items to edit cursor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Move%20left%20edge%20of%20selected%20items%20to%20edit%20cursor.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Move position of seleced items to edit cursor.lua" type="script" desc="Lyx_Move position of seleced items to edit cursor">
-      <version name="2026.10.19.0611" author="Lyx" time="2026-10-19T06:11:16Z">
-        <source main="main" file="../Lyx_Move position of seleced items to edit cursor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/1aecc5763c30ac54f69706800ff64e82dce4eb64/Lyx_Move%20position%20of%20seleced%20items%20to%20edit%20cursor.lua</source>
+    <reapack name="Lyx_Move position of seleced items to edit cursor.lua" type="script" desc="Lyx_Move position of selected items to edit cursor">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Move position of selected items to edit cursor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Move%20position%20of%20selected%20items%20to%20edit%20cursor.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Move right edge of selected items to edit cursor.lua" type="script" desc="Lyx_Move right edge of selected items to edit cursor">
@@ -572,9 +572,9 @@
         <source main="main" file="../Lyx_Move swing grid later.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Move%20swing%20grid%20later.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Move time selection left by one grid .lua" type="script" desc="Lyx_Move time selection left by one grid ">
-      <version name="2026.10.19.1642" author="Lyx" time="2026-10-19T16:42:56Z">
-        <source main="main" file="../Lyx_Move time selection left by one grid .lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2de2260b34f3c0616e569e2d1a04acba42cbec84/Lyx_Move%20time%20selection%20left%20by%20one%20grid%20.lua</source>
+    <reapack name="Lyx_Move time selection left by one grid .lua" type="script" desc="Lyx_Move time selection left by one grid">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Move time selection left by one grid.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Move%20time%20selection%20left%20by%20one%20grid.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Move time selection left by same bars or beats.lua" type="script" desc="Lyx_Move time selection left by same bars or beats">
@@ -582,9 +582,9 @@
         <source main="main" file="../Lyx_Move time selection left by same bars or beats.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/66b25fb3435d43d5003a552fe81b1a76546b4e2b/Lyx_Move%20time%20selection%20left%20by%20same%20bars%20or%20beats.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Move time selection right by one grid .lua" type="script" desc="Lyx_Move time selection right by one grid ">
-      <version name="2026.10.19.1642" author="Lyx" time="2026-10-19T16:42:56Z">
-        <source main="main" file="../Lyx_Move time selection right by one grid .lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2de2260b34f3c0616e569e2d1a04acba42cbec84/Lyx_Move%20time%20selection%20right%20by%20one%20grid%20.lua</source>
+    <reapack name="Lyx_Move time selection right by one grid .lua" type="script" desc="Lyx_Move time selection right by one grid">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Move time selection right by one grid.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Move%20time%20selection%20right%20by%20one%20grid.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Move time selection right by same bars or beats.lua" type="script" desc="Lyx_Move time selection right by same bars or beats">
@@ -663,8 +663,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Play-Stop.lua" type="script" desc="Lyx_Play-Stop">
-      <version name="2026.11.03.1514" author="Lyx" time="2026-11-03T15:14:19Z">
-        <source main="main" file="../Lyx_Play-Stop.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/3fe00bb13b7eb7a6ee36fd1612148e6d06454121/Lyx_Play-Stop.lua</source>
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Play-Stop.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Play-Stop.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Project Launcher (themed).lua" type="script" desc="Lyx_Project Launcher (themed)">
@@ -683,23 +683,23 @@
       </version>
     </reapack>
     <reapack name="Lyx_Record.lua" type="script" desc="Lyx_Record">
-      <version name="2026.10.27.1746" author="Lyx" time="2026-10-27T17:46:28Z">
-        <source main="main" file="../Lyx_Record.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/015c191b82069ce3e5abf234fdfe667e5120a769/Lyx_Record.lua</source>
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Record.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Record.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Remove fade or crossfade to select items.lua" type="script" desc="Lyx_Remove fade or crossfade to select items">
-      <version name="2026.11.27.2001" author="Lyx" time="2026-11-27T20:01:29Z">
-        <source main="main" file="../Lyx_Remove fade or crossfade to select items.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Remove%20fade%20or%20crossfade%20to%20select%20items.lua</source>
+    <reapack name="Lyx_Remove fade or crossfade to select items.lua" type="script" desc="Lyx_Remove fade or crossfade to selected items">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Remove fade or crossfade to selected items.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Remove%20fade%20or%20crossfade%20to%20selected%20items.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Rename track or item .lua" type="script" desc="Lyx_Rename track or item ">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Rename track or item .lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Rename%20track%20or%20item%20.lua</source>
+    <reapack name="Lyx_Rename track or item .lua" type="script" desc="Lyx_Rename track or item">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Rename track or item.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Rename%20track%20or%20item.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Render tracks to new track or seperate a track to mono.lua" type="script" desc="Lyx_Render tracks to new track or seperate a track to mono">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Render tracks to new track or seperate a track to mono.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Render%20tracks%20to%20new%20track%20or%20seperate%20a%20track%20to%20mono.lua</source>
+    <reapack name="Lyx_Render tracks to new track or seperate a track to mono.lua" type="script" desc="Lyx_Render tracks to new track or separate a track to mono">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Render tracks to new track or separate a track to mono.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Render%20tracks%20to%20new%20track%20or%20separate%20a%20track%20to%20mono.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Render.lua" type="script" desc="Lyx_Render">
@@ -842,9 +842,9 @@
         <source main="main" file="../Lyx_Set midi input an octave lower.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Set%20midi%20input%20an%20octave%20lower.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Set random color .lua" type="script" desc="Lyx_Set random color ">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Set random color .lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Set%20random%20color%20.lua</source>
+    <reapack name="Lyx_Set random color .lua" type="script" desc="Lyx_Set random color">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Set random color.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Set%20random%20color.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Set random custom color.lua" type="script" desc="Lyx_Set random custom color">
@@ -1027,9 +1027,9 @@
         <source main="main" file="../Lyx_Split media items at razor area edges.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Split%20media%20items%20at%20razor%20area%20edges.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Switch fx window between tracks at relative slot potision.lua" type="script" desc="Lyx_Switch fx window between tracks at relative slot potision">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Switch fx window between tracks at relative slot potision.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Switch%20fx%20window%20between%20tracks%20at%20relative%20slot%20potision.lua</source>
+    <reapack name="Lyx_Switch fx window between tracks at relative slot potision.lua" type="script" desc="Lyx_Switch fx window between tracks at relative slot position">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Switch fx window between tracks at relative slot position.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Switch%20fx%20window%20between%20tracks%20at%20relative%20slot%20position.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Switch item to next take or comp.lua" type="script" desc="Lyx_Switch item to next take or comp">
@@ -1152,14 +1152,14 @@
         <source main="main" file="../Lyx_Toggle item lock.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Toggle%20item%20lock.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Toggle item selectioin and move edit cursor.lua" type="script" desc="Lyx_Toggle item selectioin and move edit cursor">
-      <version name="2026.10.19.0611" author="Lyx" time="2026-10-19T06:11:16Z">
-        <source main="main" file="../Lyx_Toggle item selectioin and move edit cursor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/1aecc5763c30ac54f69706800ff64e82dce4eb64/Lyx_Toggle%20item%20selectioin%20and%20move%20edit%20cursor.lua</source>
-      </version>
-    </reapack>
     <reapack name="Lyx_Toggle item selection and move edit cursor by mouse.lua" type="script" desc="Lyx_Toggle item selection and move edit cursor by mouse">
       <version name="2026.11.27.2001" author="Lyx" time="2026-11-27T20:01:29Z">
         <source main="main" file="../Lyx_Toggle item selection and move edit cursor by mouse.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Toggle%20item%20selection%20and%20move%20edit%20cursor%20by%20mouse.lua</source>
+      </version>
+    </reapack>
+    <reapack name="Lyx_Toggle item selectioin and move edit cursor.lua" type="script" desc="Lyx_Toggle item selection and move edit cursor">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Toggle item selection and move edit cursor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Toggle%20item%20selection%20and%20move%20edit%20cursor.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Toggle items mute.lua" type="script" desc="Lyx_Toggle items mute">
@@ -1197,9 +1197,9 @@
         <source main="main" file="../Lyx_Toggle record arm for selected tracks.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/3fe00bb13b7eb7a6ee36fd1612148e6d06454121/Lyx_Toggle%20record%20arm%20for%20selected%20tracks.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Toggle selected envelope hight to standard-large.lua" type="script" desc="Lyx_Toggle selected envelope hight to standard-large">
-      <version name="2026.10.19.1642" author="Lyx" time="2026-10-19T16:42:56Z">
-        <source main="main" file="../Lyx_Toggle selected envelope hight to standard-large.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2de2260b34f3c0616e569e2d1a04acba42cbec84/Lyx_Toggle%20selected%20envelope%20hight%20to%20standard-large.lua</source>
+    <reapack name="Lyx_Toggle selected envelope hight to standard-large.lua" type="script" desc="Lyx_Toggle selected envelope height to standard-large">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Toggle selected envelope height to standard-large.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Toggle%20selected%20envelope%20height%20to%20standard-large.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Toggle show all active envelopes for all tracks.lua" type="script" desc="Lyx_Toggle show all active envelopes for all tracks">
@@ -1232,9 +1232,9 @@
         <source main="main" file="../Lyx_Toggle swing grid.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Toggle%20swing%20grid.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Toggle throgh auto-punch mode.lua" type="script" desc="Lyx_Toggle throgh auto-punch mode">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Toggle throgh auto-punch mode.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Toggle%20throgh%20auto-punch%20mode.lua</source>
+    <reapack name="Lyx_Toggle throgh auto-punch mode.lua" type="script" desc="Lyx_Toggle through auto-punch mode">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Toggle through auto-punch mode.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Toggle%20through%20auto-punch%20mode.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Toggle through normal-triplet-swing grid.lua" type="script" desc="Lyx_Toggle through normal-triplet-swing grid">
@@ -1242,9 +1242,9 @@
         <source main="main" file="../Lyx_Toggle through normal-triplet-swing grid.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Toggle%20through%20normal-triplet-swing%20grid.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Toggle track automantion mode between latch-read.lua" type="script" desc="Lyx_Toggle track automantion mode between latch-read">
-      <version name="2026.10.19.1642" author="Lyx" time="2026-10-19T16:42:56Z">
-        <source main="main" file="../Lyx_Toggle track automantion mode between latch-read.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2de2260b34f3c0616e569e2d1a04acba42cbec84/Lyx_Toggle%20track%20automantion%20mode%20between%20latch-read.lua</source>
+    <reapack name="Lyx_Toggle track automantion mode between latch-read.lua" type="script" desc="Lyx_Toggle track automation mode between latch-read">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Toggle track automation mode between latch-read.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Toggle%20track%20automation%20mode%20between%20latch-read.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Toggle track folder state.lua" type="script" desc="Lyx_Toggle track folder state">
@@ -1257,9 +1257,14 @@
         <source main="main" file="../Lyx_Toggle track freeze.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Toggle%20track%20freeze.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Toggle track icon .lua" type="script" desc="Lyx_Toggle track icon ">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Toggle track icon .lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Toggle%20track%20icon%20.lua</source>
+    <reapack name="Lyx_Toggle track icon .lua" type="script" desc="Lyx_Toggle track icon">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Toggle track icon.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Toggle%20track%20icon.lua</source>
+      </version>
+    </reapack>
+    <reapack name="Lyx_Toogle track monitor on &amp; off.lua" type="script" desc="Lyx_Toggle track monitor on &amp; off">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Toggle track monitor on &amp; off.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Toggle%20track%20monitor%20on%20%26%20off.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Toggle track send 1 mute.lua" type="script" desc="Lyx_Toggle track send 1 mute">
@@ -1332,9 +1337,9 @@
         <source main="main" file="../Lyx_Toggle tracks or items group state.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Toggle%20tracks%20or%20items%20group%20state.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Toogle track monitor on &amp; off.lua" type="script" desc="Lyx_Toogle track monitor on &amp; off">
-      <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
-        <source main="main" file="../Lyx_Toogle track monitor on &amp; off.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Toogle%20track%20monitor%20on%20%26%20off.lua</source>
+    <reapack name="Lyx_Track versions alternatve-create new version.lua" type="script" desc="Lyx_Track versions alternative-create new version">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Track versions alternative-create new version.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Track%20versions%20alternative-create%20new%20version.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Track versions alternative-switch to next version.lua" type="script" desc="Lyx_Track versions alternative-switch to next version">
@@ -1352,24 +1357,9 @@
         <source main="main" file="../Lyx_Track versions alternative-switch to selected version.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Track%20versions%20alternative-switch%20to%20selected%20version.lua</source>
       </version>
     </reapack>
-    <reapack name="Lyx_Track versions alternatve-create new version.lua" type="script" desc="Lyx_Track versions alternatve-create new version">
-      <version name="2026.11.27.2001" author="Lyx" time="2026-11-27T20:01:29Z">
-        <source main="main" file="../Lyx_Track versions alternatve-create new version.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Track%20versions%20alternatve-create%20new%20version.lua</source>
-      </version>
-    </reapack>
     <reapack name="Lyx_Trigger next preset for focused FX.lua" type="script" desc="Lyx_Trigger next preset for focused FX">
       <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
         <source main="main" file="../Lyx_Trigger next preset for focused FX.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Trigger%20next%20preset%20for%20focused%20FX.lua</source>
-      </version>
-    </reapack>
-    <reapack name="Lyx_Zoom  vertically (mousewheel).lua" type="script" desc="Lyx_Zoom  vertically (mousewheel)">
-      <version name="2026.11.27.2001" author="Lyx" time="2026-11-27T20:01:29Z">
-        <source main="main" file="../Lyx_Zoom  vertically (mousewheel).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Zoom%20%20vertically%20%28mousewheel%29.lua</source>
-      </version>
-    </reapack>
-    <reapack name="Lyx_Zoom  vertically a little (mousewheel).lua.lua" type="script" desc="Lyx_Zoom  vertically a little (mousewheel).lua">
-      <version name="2026.11.27.2001" author="Lyx" time="2026-11-27T20:01:29Z">
-        <source main="main" file="../Lyx_Zoom  vertically a little (mousewheel).lua.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Lyx_Zoom%20%20vertically%20a%20little%20%28mousewheel%29.lua.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Zoom horizontally, change grid relatively (mouse wheel).lua" type="script" desc="Lyx_Zoom horizontally, change grid relatively (mouse wheel)">
@@ -1385,6 +1375,16 @@
     <reapack name="Lyx_Zoom out at edit cursor.lua" type="script" desc="Lyx_Zoom out at edit cursor">
       <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
         <source main="main" file="../Lyx_Zoom out at edit cursor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/eca2078a9926364f5dd3729fad8dd9fc10873345/Lyx_Zoom%20out%20at%20edit%20cursor.lua</source>
+      </version>
+    </reapack>
+    <reapack name="Lyx_Zoom  vertically (mousewheel).lua" type="script" desc="Lyx_Zoom vertically (mousewheel)">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Zoom vertically (mousewheel).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Zoom%20vertically%20%28mousewheel%29.lua</source>
+      </version>
+    </reapack>
+    <reapack name="Lyx_Zoom  vertically a little (mousewheel).lua.lua" type="script" desc="Lyx_Zoom vertically a little (mousewheel)">
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source main="main" file="../Lyx_Zoom vertically a little (mousewheel).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/Lyx_Zoom%20vertically%20a%20little%20%28mousewheel%29.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_move edit cursor and keep selection.lua" type="script" desc="Lyx_move edit cursor and keep selection">
@@ -1439,8 +1439,8 @@
       </version>
     </reapack>
     <reapack name="_Lyx_LaneName.lua" type="script" desc="_Lyx_LaneName">
-      <version name="2026.11.03.1513" author="Lyx" time="2026-11-03T15:13:10Z">
-        <source file="../_lib/_Lyx_LaneName.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/b870494fcf53ba5ce395b30eb2e44f9013929416/_lib/_Lyx_LaneName.lua</source>
+      <version name="2026.12.14.1810" author="Lyx" time="2026-12-14T18:10:14Z">
+        <source file="../_lib/_Lyx_LaneName.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bc0bad212d52f640aec8b4a0ab2254e61e5504c/_lib/_Lyx_LaneName.lua</source>
       </version>
     </reapack>
     <reapack name="_Lyx_MIDI_Tools.lua" type="script" desc="_Lyx_MIDI_Tools">
