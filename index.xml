@@ -1418,8 +1418,23 @@
       </version>
     </reapack>
     <reapack name="_Lyx_HOME.lua" type="script" desc="_Lyx_HOME">
-      <version name="2026.11.27.2001" author="Lyx" time="2026-11-27T20:01:29Z">
-        <source file="../_lib/_Lyx_HOME.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/_lib/_Lyx_HOME.lua</source>
+      <version name="2026.12.14.1717" author="Lyx" time="2026-12-14T17:17:48Z">
+        <source file="../_lib/_Lyx_HOME.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/_Lyx_HOME.lua</source>
+        <source file="../_lib/deps/FTC Tools/Adaptive grid/Adapt grid to zoom level.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/FTC%20Tools/Adaptive%20grid/Adapt%20grid%20to%20zoom%20level.lua</source>
+        <source file="../_lib/deps/FTC Tools/Adaptive grid/Adaptive grid (background service).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/FTC%20Tools/Adaptive%20grid/Adaptive%20grid%20%28background%20service%29.lua</source>
+        <source file="../_lib/deps/FTC Tools/Adaptive grid/Set grid to fixed (adaptive).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/FTC%20Tools/Adaptive%20grid/Set%20grid%20to%20fixed%20%28adaptive%29.lua</source>
+        <source file="../_lib/deps/FTC Tools/Adaptive grid/Set grid to medium (adaptive).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/FTC%20Tools/Adaptive%20grid/Set%20grid%20to%20medium%20%28adaptive%29.lua</source>
+        <source file="../_lib/deps/FTC Tools/Adaptive grid/Set grid to narrow (adaptive).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/FTC%20Tools/Adaptive%20grid/Set%20grid%20to%20narrow%20%28adaptive%29.lua</source>
+        <source file="../_lib/deps/FTC Tools/Adaptive grid/Set grid to wide (adaptive).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/FTC%20Tools/Adaptive%20grid/Set%20grid%20to%20wide%20%28adaptive%29.lua</source>
+        <source file="../_lib/deps/Souk21 ReaPack/Scripts/souk21_Set block (buffer) size to 1024.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/Souk21%20ReaPack/Scripts/souk21_Set%20block%20%28buffer%29%20size%20to%201024.lua</source>
+        <source file="../_lib/deps/Souk21 ReaPack/Scripts/souk21_Set block (buffer) size to 128.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/Souk21%20ReaPack/Scripts/souk21_Set%20block%20%28buffer%29%20size%20to%20128.lua</source>
+        <source file="../_lib/deps/Souk21 ReaPack/Scripts/souk21_Set block (buffer) size to 16.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/Souk21%20ReaPack/Scripts/souk21_Set%20block%20%28buffer%29%20size%20to%2016.lua</source>
+        <source file="../_lib/deps/Souk21 ReaPack/Scripts/souk21_Set block (buffer) size to 2048.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/Souk21%20ReaPack/Scripts/souk21_Set%20block%20%28buffer%29%20size%20to%202048.lua</source>
+        <source file="../_lib/deps/Souk21 ReaPack/Scripts/souk21_Set block (buffer) size to 256.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/Souk21%20ReaPack/Scripts/souk21_Set%20block%20%28buffer%29%20size%20to%20256.lua</source>
+        <source file="../_lib/deps/Souk21 ReaPack/Scripts/souk21_Set block (buffer) size to 32.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/Souk21%20ReaPack/Scripts/souk21_Set%20block%20%28buffer%29%20size%20to%2032.lua</source>
+        <source file="../_lib/deps/Souk21 ReaPack/Scripts/souk21_Set block (buffer) size to 4096.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/Souk21%20ReaPack/Scripts/souk21_Set%20block%20%28buffer%29%20size%20to%204096.lua</source>
+        <source file="../_lib/deps/Souk21 ReaPack/Scripts/souk21_Set block (buffer) size to 512.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/Souk21%20ReaPack/Scripts/souk21_Set%20block%20%28buffer%29%20size%20to%20512.lua</source>
+        <source file="../_lib/deps/Souk21 ReaPack/Scripts/souk21_Set block (buffer) size to 64.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/43f0186804139437f2272fc115a1f1b60e27509b/_lib/deps/Souk21%20ReaPack/Scripts/souk21_Set%20block%20%28buffer%29%20size%20to%2064.lua</source>
       </version>
     </reapack>
     <reapack name="_Lyx_LaneName.lua" type="script" desc="_Lyx_LaneName">
