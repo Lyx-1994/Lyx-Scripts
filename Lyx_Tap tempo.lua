@@ -5,7 +5,7 @@
  * Special thanks to X-Raym for the original Tap Tempo script and for sharing so many
    great REAPER scripts with the community: https://www.extremraym.com
 
-   Tap: click the pad, or press Space / Enter / any letter.   R = reset   Esc = close
+   Tap: click the pad or any empty spot, or press Space / Enter / any letter.   R = reset   Esc = close
    BPM = least-squares fit over the last N taps (steadier than a plain average).
    Click any delay time to copy it.
    Metronome keeps running at the detected / typed tempo: dots (one per beat of the project time
@@ -385,6 +385,14 @@ G.run(ctx, "Tap tempo", function(ctx)
         if R.ImGui_RadioButton(ctx, "Pendulum", pendulum) then pendulum = true end
         R.ImGui_SetItemTooltip(ctx, "A handle swings between the walls; the pad flashes on each beat (green = downbeat)")
         G.theme_row(ctx, "TapTempo")
+    end
+
+    -- mouse: a press on any empty spot of the window taps too (not on widgets, the title bar or resize grips)
+    if R.ImGui_IsMouseClicked(ctx, 0) and not editing and not R.ImGui_IsAnyItemHovered(ctx)
+       and not R.ImGui_IsAnyItemActive(ctx) and R.ImGui_IsWindowHovered(ctx, R.ImGui_HoveredFlags_RootAndChildWindows()) then
+        local _, wy = R.ImGui_GetWindowPos(ctx)
+        local _, my = R.ImGui_GetMousePos(ctx)
+        if my > wy + R.ImGui_GetFrameHeight(ctx) then tap() end -- below the title bar
     end
 
     -- Esc closes (handled here so the Esc that cancels a BPM edit doesn't also close)
