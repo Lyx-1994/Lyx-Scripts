@@ -805,6 +805,11 @@ local FUN={}
         local key = (section or 0)..":"..path -- cached for this REAPER session
         local id = tonumber(reaper.GetExtState("Lyx ScriptID", key))
         if id and reaper.ReverseNamedCommandLookup(id) then return id end
+        if not reaper.file_exists(path) then -- not installed: use the copy bundled in _lib/deps/ (same Scripts-relative path)
+            local rel = path:sub(#reaper.GetResourcePath() + #"/Scripts/" + 1)
+            local here = debug.getinfo(1, "S").source:match("^@?(.*[/\\])") or ""
+            if reaper.file_exists(here.."deps/"..rel) then path = here.."deps/"..rel end
+        end
         if not reaper.file_exists(path) then
             if not quiet then reaper.MB("Script not found, please install it with ReaPack:\n"..path.."\n\nRepository: "..LYX_REPO.index, "Lyx Scripts", 0) end
             return 0

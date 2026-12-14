@@ -66,12 +66,14 @@ for folder, main_file in sorted(BUNDLES.items()):
     ts = datetime.fromisoformat(t).astimezone(timezone.utc)
     bundles.append((main_file, sorted(parts), h, ts))
 cats["Main"] = []
+# third-party scripts bundled with the library (MIT): shipped inside the _Lyx_HOME package, used when not installed
+EXTRA = {"_lib/_Lyx_HOME.lua": [f for f in files if f.startswith("_lib/deps/") and f.endswith(".lua")]}
 
 for f in files:
     p = pick(f)
     if not p: continue
     cat, main = p
-    h, t = git("log", "-1", "--format=%H %cI", "--", f).split()
+    h, t = git("log", "-1", "--format=%H %cI", "--", f, *EXTRA.get(f, [])).split()
     ts = datetime.fromisoformat(t).astimezone(timezone.utc)
     cats.setdefault(cat, []).append((f, main, h, ts))
 
@@ -89,6 +91,8 @@ for cat in sorted(cats):
         out.append(f"    <reapack name={quoteattr(name)} type=\"script\" desc={quoteattr(name[:-4])}>")
         out.append(f"      <version name=\"{ts:%Y.%m.%d.%H%M}\" author=\"Lyx\" time=\"{ts:%Y-%m-%dT%H:%M:%SZ}\">")
         out.append(f"        <source{m}>{escape(url)}</source>")
+        for x in EXTRA.get(f, []):
+            out.append(f"        <source file={quoteattr('../' + x)}>{escape(f'https://github.com/{REPO}/raw/{h}/{quote(x)}')}</source>")
         out.append("      </version>")
         out.append("    </reapack>")
     if cat == "Main":
