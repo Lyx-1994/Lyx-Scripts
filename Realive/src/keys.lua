@@ -3,10 +3,10 @@
 -- ==========================================================================
 
 -- edit panel不算modal popup，不擋快捷鍵（但edit panel的InputText有focus時另外處理）
-function FUNC.any_popup_open() return popup.save or popup.load or popup.settings or popup.trim or popup.fade_edit or popup.warn or popup.warn_missing or popup.midi_sv or popup.sel_paste end
+function FUNC.any_popup_open() return popup.save or popup.load or popup.settings or popup.trim or popup.fade_edit or popup.midi_sv or popup.sel_paste end
 
 -- 檢查cue是否被收合GROUP隱藏 -- check if cue is hidden inside a collapsed GROUP
-local function is_collapsed_child(ci)
+function FUNC.is_collapsed_child(ci)
   local c = cues[ci]; if not c then return false end
   local gid = c.group_id
   while gid do
@@ -42,7 +42,8 @@ function FUNC.handle_keys()
     elseif popup.shortcuts then popup.shortcuts = false; return  -- 關閉shortcut panel
     elseif popup.reset_mode then popup.reset_mode = false; popup.reset_drag = nil; return
     elseif FUNC.any_popup_open() then
-      popup.save=false;popup.load=false;popup.settings=false;popup.trim=false;popup.fade_edit=false;popup.edit=false;popup.warn=false;popup.warn_missing=false;popup.midi_sv=false;popup.sel_paste=false
+      popup.save=false;popup.load=false;popup.settings=false;popup.trim=false;popup.fade_edit=false;popup.edit=false;popup.midi_sv=false;popup.sel_paste=false
+    elseif popup.alerts then popup.alerts = false  -- 警告面板不擋 GO 等快捷鍵，只有 Esc 先關它 -- the alerts panel doesn't block GO; Esc just closes it first
     else FUNC.panic() end
     return
   end
@@ -72,7 +73,7 @@ function FUNC.handle_keys()
     local nw
     if ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) then
       nw = next_go - 1
-      while nw >= 1 and is_collapsed_child(nw) do nw = nw - 1 end  -- 略過收合children
+      while nw >= 1 and FUNC.is_collapsed_child(nw) do nw = nw - 1 end  -- 略過收合children
       if nw < 1 then nw = next_go; selected[next_go] = true
       else
         if next_go == sf then
@@ -85,7 +86,7 @@ function FUNC.handle_keys()
       end
     else
       nw = next_go - 1
-      while nw >= 1 and is_collapsed_child(nw) do nw = nw - 1 end  -- 略過收合children
+      while nw >= 1 and FUNC.is_collapsed_child(nw) do nw = nw - 1 end  -- 略過收合children
       if nw < 1 then nw = next_go end
       FUNC.sel1(nw)
     end
@@ -96,13 +97,13 @@ function FUNC.handle_keys()
     local nw
     if ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) then
       nw = next_go + 1
-      while nw <= #cues and is_collapsed_child(nw) do nw = nw + 1 end  -- 略過收合children
+      while nw <= #cues and FUNC.is_collapsed_child(nw) do nw = nw + 1 end  -- 略過收合children
       if nw > #cues then nw = next_go; selected[next_go] = true
       else
         -- 用sel_list找最後一個可見選取項，取代 sf+sel_cnt-1 -- use last visible selected instead of sf+sel_cnt-1
         local sl = FUNC.sel_list()
         local last_vis = sf
-        for i = #sl, 1, -1 do if not is_collapsed_child(sl[i]) then last_vis = sl[i]; break end end
+        for i = #sl, 1, -1 do if not FUNC.is_collapsed_child(sl[i]) then last_vis = sl[i]; break end end
         if next_go >= last_vis then
           -- 擴展選取：連同collapsed children一起選 -- extend: select collapsed children in between
           for i = next_go, nw do selected[i] = true end
@@ -113,7 +114,7 @@ function FUNC.handle_keys()
       end
     else
       nw = next_go + 1
-      while nw <= #cues and is_collapsed_child(nw) do nw = nw + 1 end  -- 略過收合children
+      while nw <= #cues and FUNC.is_collapsed_child(nw) do nw = nw + 1 end  -- 略過收合children
       if nw > #cues then nw = next_go end
       FUNC.sel1(nw)
     end
@@ -267,8 +268,9 @@ function FUNC.handle_keys()
       FUNC.save_cues()
     end
     if FUNC.sc_check("tog_kill") then
-      FUNC.push_undo("Toggle Kill Above")
-      for ci2 in pairs(selected) do if cues[ci2] then cues[ci2].kill_above = not cues[ci2].kill_above end end
+      FUNC.push_undo("Cycle Kill")
+      local nv = FUNC.kill_next(cues[sf] and cues[sf].kill_above)  -- 多選時一起跟第一個走 -- multi-select follows the first one
+      for ci2 in pairs(selected) do if cues[ci2] then cues[ci2].kill_above = nv end end
       FUNC.save_cues()
     end
     if FUNC.sc_check("tog_loop") then

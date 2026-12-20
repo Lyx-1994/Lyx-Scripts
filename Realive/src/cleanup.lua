@@ -17,7 +17,7 @@ function FUNC.clear_inner_sels()
 end
 local _last_sel_id, _last_any_popup
 local _POPUP_KEYS = {"settings","save","load","shortcuts","trim","fade_edit",
-  "warn","warn_missing","save_overwrite","output_maps","_reset_confirm"}
+  "alerts","save_overwrite","output_maps","_reset_confirm"}
 local _last_ep_focused
 function FUNC.poll_inner_sels()
   local sf = FUNC.sel_first()
@@ -62,6 +62,7 @@ function FUNC.cleanup()
       local play_ts_chk = c.play_offset or 0
       local ph_chk = play_ts_chk + (now - c.play_t0) * cr_chk
       local te_chk = (c.trim_end and c.trim_end > 0) and c.trim_end or (c.total_dur or 0)
+      if c._play_te then te_chk = math.min(te_chk, c._play_te) end
       if dur > 0 and (ph_chk >= te_chk and te_chk > 0) then
         -- 理想結束時間：後續的連鎖/loop 從這裡起算，不累積每幀延遲 -- ideal end time: what follows is timed from here
         local t_end = c.play_t0 + (te_chk - play_ts_chk) / cr_chk
@@ -77,7 +78,7 @@ function FUNC.cleanup()
               if c.loop_remaining <= 0 then can_loop = false end
             end
             if can_loop then
-              if not c.loop_go_fired then
+              if (c.loop_count or 0) == 0 and not c.loop_go_fired then  -- 有限次數等全部播完才連鎖 -- finite loops chain after the last round
                 c.loop_go_fired = true
                 FUNC.check_post(ci)  -- loop首次完成時觸發auto_go
               end
@@ -117,7 +118,7 @@ function FUNC.cleanup()
               if c.loop_remaining <= 0 then can_loop = false end
             end
             if can_loop then
-              if not c.loop_go_fired then
+              if (c.loop_count or 0) == 0 and not c.loop_go_fired then  -- 有限次數等全部播完才連鎖 -- finite loops chain after the last round
                 c.loop_go_fired = true
                 FUNC.check_post(ci)
               end
@@ -170,7 +171,7 @@ function FUNC.cleanup()
   -- next_go隱藏解除：最後一個cue播完/中斷時恢復>>游標 -- unhide next_go when last cue finishes or is killed
   if next_go_hidden then
     local c = cues[next_go]
-    if not c or c.state == STATE.IDLE or c.state == STATE.DONE then next_go_hidden = false end
+    if not c or ((c.state == STATE.IDLE or c.state == STATE.DONE) and not (c.type == "GROUP" and FUNC.group_busy(c))) then next_go_hidden = false end
   end
   -- GROUP route trim cleanup: 當所有children都idle時自動還原trim -- auto-restore trims when all children idle
   for _, gc in ipairs(cues) do

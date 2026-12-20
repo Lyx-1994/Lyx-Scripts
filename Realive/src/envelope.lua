@@ -1916,22 +1916,11 @@ function FUNC.fx_env_apply_all()
   end
 end
 
--- 載入後掃描：檢查所有cue的fx_envs是否有遺失的FX -- post-load scan for missing FX
--- 呼叫時機：load_cues後 或 特定cue被選取時。不自動pop warn，由UI觸發
+-- 檢查 cue 的每一條 fx_env 是否還找得到 FX，標記 _missing（警告面板讀這個）-- flag every fx_env whose FX is gone (read by the alerts panel)
 function FUNC.fx_env_check_missing(c)
-  if not c or not c.fx_envs or #c.fx_envs == 0 then return nil end
-  local tr = FUNC.get_tr(c.track_idx)
-  if not tr then return nil end
-  for i, fe in ipairs(c.fx_envs) do
-    local fi = FUNC.fx_guid_to_idx(tr, fe.fx_guid)
-    if not fi then
-      fe._missing = true
-      return {cue_id = c.id, env_idx = i, fx_name = fe.fx_name, param_name = fe.param_name}
-    else
-      fe._missing = nil
-    end
-  end
-  return nil
+  local tr = c and c.fx_envs and #c.fx_envs > 0 and FUNC.get_tr(c.track_idx)
+  if not tr then return end
+  for _, fe in ipairs(c.fx_envs) do fe._missing = not FUNC.fx_guid_to_idx(tr, fe.fx_guid) or nil end
 end
 
 -- 刪除一條fx_env（若cue在播放則先 disengage 該條）-- remove fx_env

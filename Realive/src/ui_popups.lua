@@ -1,5 +1,5 @@
 -- ==========================================================================
--- ui_popups.lua — Settings, Save/Load, Trim, Fade Edit, Warning
+-- ui_popups.lua — Settings, Save/Load, Trim, Fade Edit, Alerts
 -- ==========================================================================
 
 -- popup失焦自動關閉(含子視窗判定) -- auto-close popup when it loses focus (child-aware)
@@ -77,32 +77,29 @@ function FUNC.draw_settings()
     local sp_y = select(2, ImGui.GetStyleVar(ctx, ImGui.StyleVar_ItemSpacing()))
     local pref_notes_active = false  -- notes輸入框是否活躍 -- track notes InputText active state
     local pref_enter_consumed = false  -- 有輸入框消耗了Enter -- an input consumed Enter this frame
-    local function save_close_btn()
-      ImGui.PushStyleColor(ctx, ImGui.Col_Button(), C.primary)
-      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), C.primary_h)
-      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive(), C.primary_hi)
+    -- 底部三顆鈕共用：同寬（中欄內寬）、同高、同圓角、同字 -- the three bottom buttons share width/height/radius/font
+    local foot_pad = FUNC.sz(8)
+    local foot_w = mid_w - foot_pad * 2
+    local function foot_btn(id, label, kind, inset)
+      if inset then ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + foot_pad) end
+      return FUNC.ui_btn(id, label, kind, {w=foot_w, h=foot_h, font=FONT_B, fsz=FUNC.sz(13), radius=FUNC.rad("m")})
+    end
+    local function save_close_btn(inset)
       -- Enter只在沒有輸入框活躍或剛結束編輯時觸發 -- Enter only when no input is active AND no input just committed
       local enter_ok = (ImGui.IsKeyPressed(ctx, ImGui.Key_Enter()) or ImGui.IsKeyPressed(ctx, ImGui.Key_KeypadEnter()))
         and not ImGui.IsAnyItemActive(ctx) and not pref_notes_active and not scut_listen
         and not pref_enter_consumed and not popup._cp_key
-      if ImGui.Button(ctx, "Save & Close", -1, foot_h) or enter_ok then
+      if foot_btn("##pref_save", "Save & Close", "primary", inset) or enter_ok then
         FUNC.save_prefs(); FUNC.save_shortcuts(); FUNC.save_wf_wheel()
         -- 儲存project notes -- save project notes
         reaper.SetProjExtState(0, EXT.SECTION, "ProjectNotes", project_notes or "")
         popup.settings = false; scut_listen = nil
       end
-      ImGui.PopStyleColor(ctx, 3)
     end
     local function reset_btn()
-      -- 危險鈕：淡紅底 + 紅字，不搶 Save 的視線 -- destructive: soft red fill + red text, doesn't compete with Save
-      ImGui.PushStyleColor(ctx, ImGui.Col_Button(), FUNC.col2im(prefs.col_danger, 46))
-      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), FUNC.col2im(prefs.col_danger, 90))
-      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive(), FUNC.col2im(prefs.col_danger, 130))
-      ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.danger_h)
-      if ImGui.Button(ctx, "Reset Project Data", -1, foot_h) then
+      if foot_btn("##pref_reset", "Reset Project Data", "danger", true) then
         popup._reset_confirm = true
       end
-      ImGui.PopStyleColor(ctx, 4)
     end
     local on_general = false  -- 這一幀是否在 General 分頁 -- is the General tab showing this frame
     -- 小標題：跟 edit 卡片標題同風格（粗體小字大寫、淡色）-- section title styled like edit card headers
@@ -132,7 +129,7 @@ function FUNC.draw_settings()
     local mid_pad = FUNC.sz(8)  -- 中欄左右留白 -- middle column padding
     if ImGui.BeginChild(ctx, "##pref_mid", mid_w, ch) then
       ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + mid_pad)
-      if ImGui.BeginChild(ctx, "##pref_mid_inner", mid_w - mid_pad * 2, -1) then
+      if FUNC.begin_scroll("##pref_mid_inner", mid_w - mid_pad * 2, -1) then
       local slbl_w = FUNC.sz(80)
 
       -- ── Project Info ── 專案資訊
@@ -228,6 +225,13 @@ function FUNC.draw_settings()
       ImGui.SameLine(ctx, 0, sgap)
       local scx = ImGui.GetCursorPosX(ctx)
       local stxt = string.format("%d%%", prefs.scale)
+      do  -- 數值底框：跟其他輸入欄一樣的凹槽色 + 細框 -- value well, same look as the other fields
+        local bx, by = ImGui.GetCursorScreenPos(ctx)
+        local fh = ImGui.GetFrameHeight(ctx)
+        local sdl = ImGui.GetWindowDrawList(ctx)
+        ImGui.DrawList_AddRectFilled(sdl, bx, by, bx + sval_w, by + fh, FUNC.dim_c(C.field), FUNC.rad("s"))
+        ImGui.DrawList_AddRect(sdl, bx, by, bx + sval_w, by + fh, FUNC.dim_c(C.line2), FUNC.rad("s"), 0, 1)
+      end
       ImGui.SetCursorPosX(ctx, scx + (sval_w - ImGui.CalcTextSize(ctx, stxt)) / 2)
       ImGui.AlignTextToFramePadding(ctx)
       ImGui.Text(ctx, stxt)
@@ -250,6 +254,14 @@ function FUNC.draw_settings()
       ImGui.Text(ctx, "~"); ImGui.SameLine(ctx, 0, FUNC.sz(2))
       local vmx_ch, vmx_nv = FUNC.vdrag("pref_vmax", prefs.vol_max, 1, 0, 36, "%.0f dB", nil, dr_w)
       if vmx_ch then prefs.vol_max = vmx_nv; FUNC.update_env_bounds() end; vd_check()
+
+      ImGui.AlignTextToFramePadding(ctx)
+      ImGui.Text(ctx, "Waveform"); ImGui.SameLine(ctx, slbl_w)
+      local wr_hit = FUNC.ui_seg({
+        {id="##wfres_eco",  label="Eco",  active=prefs.wf_res ~= 1, tip="Bar style, lighter on CPU"},
+        {id="##wfres_high", label="High", active=prefs.wf_res == 1, tip="Per-pixel detail for fine editing"},
+      }, {h=ImGui.GetFrameHeight(ctx)})
+      if wr_hit then prefs.wf_res = (wr_hit == 2) and 1 or 0 end
 
       ImGui.Dummy(ctx, 0, FUNC.sz(2))
       local nrm_val = prefs.wf_normalize == 1
@@ -288,13 +300,9 @@ function FUNC.draw_settings()
       else
         ImGui.Dummy(ctx, 0, math.max(0, stack_gap - sp_y))
       end
-      ImGui.PushStyleColor(ctx, ImGui.Col_Button(), C.btn)
-      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), C.btn_h)
-      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive(), C.btn_a)
-      if ImGui.Button(ctx, "Output Maps", -1, foot_h) then
+      if foot_btn("##pref_omap", "Output Maps", "neutral") then
         popup.output_maps = true
       end
-      ImGui.PopStyleColor(ctx, 3)
 
       ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) - sp_y + stack_gap)  -- 兩鈕間距 = stack_gap -- gap = stack_gap
       save_close_btn()  -- Save & Close 在中間，Reset 在最底（footer）-- Save in the middle, Reset at the footer
@@ -326,29 +334,106 @@ function FUNC.draw_settings()
 
     -- ═══════════════ Colors ═══════════════
     if ImGui.BeginTabItem(ctx, "Colors") then
-      if ImGui.BeginChild(ctx, "##pref_col", -1, ch) then
+      if FUNC.begin_scroll("##pref_col", -1, ch) then
         local clbl_w = FUNC.sz(120)
-        for ci, grp in ipairs(COL_CATS) do
-          if ci > 1 then ImGui.Dummy(ctx, 0, FUNC.sz(4)) end
-          ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.dim)
-          ImGui.Text(ctx, grp.cat)
-          ImGui.PopStyleColor(ctx, 1)
+        local fh = ImGui.GetFrameHeight(ctx)
+        local function swatch(cd)
+          ImGui.AlignTextToFramePadding(ctx)
+          ImGui.Text(ctx, "  "..cd.name); ImGui.SameLine(ctx, clbl_w)
+          if ImGui.ColorButton(ctx, "##"..cd.key, FUNC.col2im(prefs[cd.key]), ImGui.ColorEditFlags_NoTooltip(), fh, fh) then
+            popup._cp_key = cd.key; popup._cp_orig = prefs[cd.key]; popup._cp_cancel = nil
+            ImGui.OpenPopup(ctx, "##cp_pop")
+          end
+          if not FUNC.theme_is_base(cd.key) and col_ovr[cd.key] then  -- 手動覆寫過：小金點 -- hand-set: small gold dot
+            local bx2, by1 = ImGui.GetItemRectMax(ctx)
+            ImGui.DrawList_AddCircleFilled(ImGui.GetWindowDrawList(ctx), bx2 + FUNC.sz(6), by1 - fh / 2, FUNC.sz(2.5), C.gold)
+          end
+        end
+
+        -- ── 主題（最上面）── -- theme picker on top
+        sec_title("Theme")
+        local themes = FUNC.get_theme_list()
+        local is_builtin = FUNC.theme_is_builtin(theme_cur)
+        ImGui.SetNextItemWidth(ctx, -1)
+        if ImGui.BeginCombo(ctx, "##theme_pick", theme_cur) then
+          for _, bt in ipairs(BUILTIN_THEMES) do
+            if ImGui.Selectable(ctx, bt.name.."##bt", theme_cur == bt.name) then FUNC.load_theme(bt.name) end
+            ImGui.SameLine(ctx); ImGui.TextDisabled(ctx, "built-in")
+          end
+          if #themes > 0 then ImGui.Separator(ctx) end
+          for _, tn in ipairs(themes) do
+            if ImGui.Selectable(ctx, tn.."##ut", theme_cur == tn) then FUNC.load_theme(tn); popup.theme_name_buf = tn end
+          end
           ImGui.Separator(ctx)
-          for _, cd in ipairs(grp.items) do
-            ImGui.Text(ctx, "  "..cd.name); ImGui.SameLine(ctx, clbl_w)
-            local fh = ImGui.GetFrameHeight(ctx)
-            if ImGui.ColorButton(ctx, "##"..cd.key, FUNC.col2im(prefs[cd.key]), ImGui.ColorEditFlags_NoTooltip(), fh, fh) then
-              popup._cp_key = cd.key; popup._cp_orig = prefs[cd.key]; popup._cp_cancel = nil
-              ImGui.OpenPopup(ctx, "##cp_pop")
+          if ImGui.Selectable(ctx, "Custom##cust", theme_cur == "Custom") then FUNC.theme_set_state("Custom"); popup.theme_name_buf = "" end
+          ImGui.EndCombo(ctx)
+        end
+        ImGui.Dummy(ctx, 0, FUNC.sz(2))
+
+        if is_builtin then
+          -- 內建主題唯讀：要微調只能複製 -- built-ins are read-only; duplicate to tweak
+          ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.dim)
+          ImGui.TextWrapped(ctx, "Built-in themes are read-only. Duplicate to make your own version.")
+          ImGui.PopStyleColor(ctx, 1)
+          if FUNC.ui_btn("##theme_dup", "Duplicate", "neutral", {w=ImGui.GetContentRegionAvail(ctx), h=fh}) then
+            FUNC.theme_set_state("Custom", {})
+            popup.theme_name_buf = ""
+          end
+        else
+          -- 基礎色：其他顏色依這幾個自動推算 -- base colors; everything else follows them
+          sec_title("Colors")
+          for _, k in ipairs(THEME_BASE_KEYS) do
+            local nm = ({col_bg="Background", col_card="Card", col_text="Text", col_accent="Primary",
+                         col_gold="Highlight", col_danger="Danger"})[k]
+            swatch({key=k, name=nm})
+          end
+          ImGui.Dummy(ctx, 0, FUNC.sz(4))
+          -- 進階：完整細項（改過的會標小金點，之後改基礎色也不會被蓋掉）
+          -- advanced: every color; hand-set ones get a gold dot and stop following the base colors
+          if FUNC.ui_btn("##col_adv", "Advanced", "ghost", {h=fh, icon=popup.col_adv and "down" or "right", isz=FUNC.sz(9)}) then
+            popup.col_adv = not popup.col_adv
+          end
+          if popup.col_adv then
+            for ci, grp in ipairs(COL_CATS) do
+              if ci > 1 then ImGui.Dummy(ctx, 0, FUNC.sz(4)) end
+              ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.dim)
+              ImGui.Text(ctx, grp.cat)
+              ImGui.PopStyleColor(ctx, 1)
+              ImGui.Separator(ctx)
+              for _, cd in ipairs(grp.items) do swatch(cd) end
+            end
+            if next(col_ovr) and FUNC.ui_btn("##col_ovr_clr", "Follow base colors again", "ghost", {h=fh}) then
+              FUNC.theme_set_state(theme_cur, {})
+              FUNC.theme_col_edited("col_bg")  -- 重新推算一次 -- re-derive once
+            end
+          end
+
+          -- 存檔（存完整細項）-- save (full detail)
+          ImGui.Dummy(ctx, 0, FUNC.sz(6))
+          sec_title("Save As")
+          local sv_w = FUNC.sz(56)
+          ImGui.SetNextItemWidth(ctx, ImGui.GetContentRegionAvail(ctx) - sv_w - FUNC.sz(4))
+          local tnch, tnnv = ImGui.InputText(ctx, "##theme_name", popup.theme_name_buf)
+          if tnch then popup.theme_name_buf = tnnv end
+          ImGui.SameLine(ctx, 0, FUNC.sz(4))
+          local nm = popup.theme_name_buf
+          local bad = nm == "" or nm == "Custom" or FUNC.theme_is_builtin(nm)
+          if FUNC.ui_btn("##theme_save", "Save", "primary", {w=sv_w, h=fh, disabled=bad}) and not bad then
+            FUNC.save_theme(nm)
+          end
+          if theme_cur ~= "Custom" then
+            if FUNC.ui_btn("##theme_del", "Delete \""..theme_cur.."\"", "ghost", {h=fh}) then
+              FUNC.delete_theme(theme_cur); popup.theme_name_buf = ""
             end
           end
         end
+
         -- 色票：即時預覽，OK 保留、Cancel / Esc / 點外面 = 還原 -- picker: live preview; OK keeps, Cancel / Esc / click-away reverts
         if popup._cp_key then
           local k, revert = popup._cp_key, false
           if ImGui.BeginPopup(ctx, "##cp_pop") then
             local pch, pnv = ImGui.ColorPicker3(ctx, "##cp_pick", prefs[k], ImGui.ColorEditFlags_NoSidePreview())
-            if pch then prefs[k] = pnv; FUNC.upd_colors(); FUNC.upd_types() end
+            if pch then prefs[k] = pnv; FUNC.theme_col_edited(k) end
             local bw = FUNC.sz(90)
             if ImGui.Button(ctx, "Cancel##cp", bw) or popup._cp_cancel then revert = true; ImGui.CloseCurrentPopup(ctx) end
             ImGui.SameLine(ctx)
@@ -363,41 +448,10 @@ function FUNC.draw_settings()
             revert = true  -- 被關掉卻沒按 OK -- closed without OK
           end
           if revert and popup._cp_key then
-            prefs[k] = popup._cp_orig; FUNC.upd_colors(); FUNC.upd_types()
+            prefs[k] = popup._cp_orig; FUNC.theme_col_edited(k)
             popup._cp_key = nil
           end
           popup._cp_cancel = nil
-        end
-        -- Themes section -- 主題區塊
-        ImGui.Dummy(ctx, 0, FUNC.sz(6)); ImGui.Separator(ctx); ImGui.Dummy(ctx, 0, 3)
-        ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.dim)
-        ImGui.Text(ctx, "Themes")
-        ImGui.PopStyleColor(ctx, 1)
-        ImGui.Separator(ctx)
-        if not popup.theme_name_buf then popup.theme_name_buf = "" end
-        ImGui.SetNextItemWidth(ctx, -FUNC.sz(42))
-        local tnch, tnnv = ImGui.InputText(ctx, "##theme_name", popup.theme_name_buf)
-        if tnch then popup.theme_name_buf = tnnv end
-        ImGui.SameLine(ctx)
-        if ImGui.Button(ctx, "Save##theme") and popup.theme_name_buf ~= "" then
-          FUNC.save_theme(popup.theme_name_buf)
-        end
-        local themes = FUNC.get_theme_list()
-        if #themes > 0 then
-          ImGui.SetNextItemWidth(ctx, -FUNC.sz(42))
-          if ImGui.BeginCombo(ctx, "##theme_load", "Load...") then
-            for _, tn in ipairs(themes) do
-              if ImGui.Selectable(ctx, tn, false) then FUNC.load_theme(tn) end
-            end
-            ImGui.EndCombo(ctx)
-          end
-          ImGui.SameLine(ctx)
-          if ImGui.BeginCombo(ctx, "##theme_del", "Del", ImGui.ComboFlags_NoPreview()) then
-            for _, tn in ipairs(themes) do
-              if ImGui.Selectable(ctx, tn.."##del", false) then FUNC.delete_theme(tn) end
-            end
-            ImGui.EndCombo(ctx)
-          end
         end
         ImGui.EndChild(ctx)
       end
@@ -407,7 +461,7 @@ function FUNC.draw_settings()
 
     -- ═══════════════ RIGHT: Shortcuts ═══════════════
     if ImGui.BeginTabItem(ctx, "Shortcuts") then
-      if ImGui.BeginChild(ctx, "##pref_sc", -1, ch) then
+      if FUNC.begin_scroll("##pref_sc", -1, ch) then
         -- 鍵盤監聽處理 -- keyboard listen mode: capture next keypress
         if scut_listen then
           if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape()) then
@@ -486,9 +540,13 @@ function FUNC.draw_settings()
         -- Waveform Mouse Wheel -- 波形滾輪modifier設定
         ImGui.Dummy(ctx, 0, FUNC.sz(6))
         ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.dim)
-        ImGui.Text(ctx, "Waveform Mouse Wheel")
+        ImGui.Text(ctx, "Mouse Wheel")
         ImGui.PopStyleColor(ctx, 1)
         ImGui.Separator(ctx)
+
+        ImGui.Text(ctx, "  Speed"); ImGui.SameLine(ctx, lbl_w); ImGui.SetNextItemWidth(ctx, FUNC.sz(160))
+        local wsp_ch, wsp_nv = ImGui.SliderInt(ctx, "##wheel_speed", prefs.wheel_speed, 25, 200, "%d%%")
+        if wsp_ch then prefs.wheel_speed = FUNC.clamp(wsp_nv, 25, 200) end
 
         local ww_keys = {}
         for _, wd in ipairs(WF_WHEEL_DEFS) do
@@ -540,7 +598,7 @@ function FUNC.draw_settings()
     end
     -- General 分頁：最底是 Reset（Save & Close 在它上面）；其他分頁：最底是 Save & Close
     -- General tab: Reset at the very bottom (Save & Close above it); other tabs: Save & Close at the bottom
-    if on_general then reset_btn() else save_close_btn() end
+    if on_general then reset_btn() else save_close_btn(true) end
 
     ImGui.PopFont(ctx); ImGui.End(ctx)
   end
@@ -669,7 +727,7 @@ function FUNC.draw_output_maps()
     -- ═══ 滾動區域 ═══ scrollable area
     local _, scroll_h = ImGui.GetContentRegionAvail(ctx)
     scroll_h = scroll_h - FUNC.sz(34)
-    if ImGui.BeginChild(ctx, "##omap_scroll", -1, scroll_h) then
+    if FUNC.begin_scroll("##omap_scroll", -1, scroll_h) then
       local odl = ImGui.GetWindowDrawList(ctx)
       local fdl = ImGui.GetForegroundDrawList(ctx)  -- guide line用 -- for guide line
       local scroll_rx = ImGui.GetCursorScreenPos(ctx)
@@ -1114,7 +1172,7 @@ function FUNC.draw_load_popup()
     else
       ImGui.Text(ctx, "Saved shows:")
       ImGui.Dummy(ctx, 0, 3)
-      if ImGui.BeginChild(ctx, "showlist", -1, -FUNC.sz(36), ImGui.ChildFlags_Borders()) then
+      if FUNC.begin_scroll("showlist", -1, -FUNC.sz(36), ImGui.ChildFlags_Borders()) then
         for _, t in ipairs(titles) do
           if ImGui.Selectable(ctx, t, popup.load_sel == t) then popup.load_sel = t end
         end
@@ -1362,210 +1420,195 @@ function FUNC.draw_fade_edit()
 end
 
 ---------------------------------------------------------------------
--- 19.6 TRACK WARNING POPUP
+-- 19.6 ALERTS -- 警告面板：所有 cue 的警告集中條列，可整批處理
 ---------------------------------------------------------------------
-function FUNC.draw_warn_popup()
-  if not popup.warn then return end
-  local ci = popup.warn_ci
-  local c = cues[ci]
-  if not c then popup.warn = false; return end
+local function alert_kind(c, kind, on, out, idx, sub)
+  local key = c.id .. ":" .. kind .. (sub or "")
+  if not on then alert_ignored[key] = nil; return out end
+  if alert_ignored[key] then return out end
+  out = out or {}
+  out[#out + 1] = {kind = kind, key = key, c = c, idx = idx}
+  return out
+end
+-- 一個 cue 目前的警告清單（沒有就 nil）；表格的 ⚠ 和面板都用這個
+-- current alerts of one cue (nil = none); both the table's ⚠ and the panel read this
+function FUNC.cue_alerts(c)
+  if c.type ~= "PLAY" then return nil end
   local w = track_warns[c.id]
-  if not w then popup.warn = false; return end
-
-  ImGui.SetNextWindowFocus(ctx)
-  ImGui.SetNextWindowSizeConstraints(ctx, FUNC.sz(340), 0, FUNC.sz(340), FUNC.sz(600))
-  ImGui.PushStyleColor(ctx, ImGui.Col_TitleBg(), (C.danger & 0xFFFFFF00) | 150)
-  ImGui.PushStyleColor(ctx, ImGui.Col_TitleBgActive(), C.danger)
-  local vis, op = ImGui.Begin(ctx, "WARNING!###warn_popup", true, ImGui.WindowFlags_NoCollapse() | ImGui.WindowFlags_AlwaysAutoResize() | ImGui.WindowFlags_NoResize())
-  if vis then
-    local trk_info = "Track " .. tostring(c.track_idx + 1) .. ": " .. FUNC.tr_name(c.track_idx)
-    ImGui.Text(ctx, trk_info .. "\nhas been changed by REAPER track control panel!")
-    ImGui.Spacing(ctx); ImGui.Separator(ctx); ImGui.Spacing(ctx)
-
-    -- Itemize warnings
-    if w.vol then
-      ImGui.TextColored(ctx, FUNC.rgba(255,180,80), "Volume: " .. w.vol)
-    end
-    if w.pan then
-      ImGui.TextColored(ctx, C.gold, "Pan: " .. w.pan)
-    end
-
-    ImGui.Spacing(ctx); ImGui.Separator(ctx); ImGui.Spacing(ctx)
-    local avail_w = ImGui.GetContentRegionAvail(ctx)
-    local btn_w = math.floor((avail_w - FUNC.sz(8)) / 2)
-    local btn_h = FUNC.sz(28)
-
-    -- APPLY: accept REAPER's changes into the cue
-    if ImGui.Button(ctx, "APPLY", btn_w, btn_h) then
-      local tr = FUNC.get_tr(c.track_idx)
-      if tr then
-        if w.vol then
-          -- 把手動改的D_VOL寫進cue volume（dB），再歸零讓envelope接管
-          local vol_db = w.vol_val > 0 and (20 * math.log(w.vol_val, 10)) or prefs.vol_min
-          c.volume = vol_db
-          reaper.SetMediaTrackInfo_Value(tr, "D_VOL", 1.0)
-        end
-        if w.pan then c.pan = w.pan_val end
-      end
-      track_warns[c.id] = nil
-      popup.warn = false
-    end
-    if ImGui.IsItemHovered(ctx) then
-      ImGui.SetTooltip(ctx, "Apply volume change to cue volume and reset reaet track to 0dB")
-    end
-    ImGui.SameLine(ctx)
-    -- RESTORE: revert REAPER track to match the cue
-    if ImGui.Button(ctx, "RESTORE", btn_w, btn_h) then
-      local tr = FUNC.get_tr(c.track_idx)
-      if tr then
-        if w.vol then reaper.SetMediaTrackInfo_Value(tr, "D_VOL", 1.0) end  -- 歸零，envelope接管
-        if w.pan then
-          reaper.SetMediaTrackInfo_Value(tr, "D_PAN", 0)  -- track pan歸零（留給envelope）
-          if c.preview_ids then for _, pid in ipairs(c.preview_ids) do FUNC.pv_set_pan(pid, c.pan or 0) end end
-        end
-      end
-      track_warns[c.id] = nil
-      popup.warn = false
-    end
-    if ImGui.IsItemHovered(ctx) then
-      ImGui.SetTooltip(ctx, "Discard the change and restore to cue's original value")
-    end
-
-    ImGui.End(ctx)
+  local missing = (w and w.missing) and true or false
+  local out = alert_kind(c, "missing", missing, nil)
+  if missing then return out end  -- 軌道都不在了，其他警告沒意義 -- no track: the rest is moot
+  out = alert_kind(c, "level", w and (w.vol or w.pan) and true or false, out)
+  for i, fe in ipairs(c.fx_envs or {}) do
+    out = alert_kind(c, "fx", fe._missing, out, i, tostring(fe.fx_guid) .. tostring(fe.param_name))
   end
-  if not op then popup.warn = false end
-  ImGui.PopStyleColor(ctx, 2)
+  return out
+end
+-- 這一列要不要顯示 ⚠：自己有警告，或是收合的 group 裡面有 -- show ⚠ on this row: its own alert, or one hidden inside a collapsed group
+function FUNC.row_alert(c, hidden, depth)
+  if FUNC.cue_alerts(c) then return true end
+  if c.type ~= "GROUP" or not (hidden or collapsed_groups[c.id]) or (depth or 0) > 32 then return false end
+  for _, ch in ipairs(c.children or {}) do
+    if cues[ch] and FUNC.row_alert(cues[ch], true, (depth or 0) + 1) then return true end
+  end
+  return false
+end
+function FUNC.collect_alerts()
+  local t = {missing = {}, fx = {}, level = {}, n = 0}
+  for ci, c in ipairs(cues) do
+    for _, a in ipairs(FUNC.cue_alerts(c) or {}) do a.ci = ci; t[a.kind][#t[a.kind] + 1] = a; t.n = t.n + 1 end
+  end
+  return t
 end
 
----------------------------------------------------------------------
--- 19.6b MISSING TRACK POPUP — track遺失時的處理popup
----------------------------------------------------------------------
-function FUNC.draw_warn_missing_popup()
-  if not popup.warn_missing then return end
-  local ci = popup.warn_missing_ci
-  local c = cues[ci]
-  if not c then popup.warn_missing = false; return end
-
-  ImGui.SetNextWindowFocus(ctx)
-  ImGui.SetNextWindowSizeConstraints(ctx, FUNC.sz(320), 0, FUNC.sz(320), FUNC.sz(400))
-  ImGui.PushStyleColor(ctx, ImGui.Col_TitleBg(), (C.danger & 0xFFFFFF00) | 150)
-  ImGui.PushStyleColor(ctx, ImGui.Col_TitleBgActive(), C.danger)
-  local vis, op = ImGui.Begin(ctx, "Source Missing###warn_missing_popup", true,
-    ImGui.WindowFlags_NoCollapse() | ImGui.WindowFlags_AlwaysAutoResize() | ImGui.WindowFlags_NoResize())
-  if vis then
-    -- 說明文字 -- description
-    local name_str = (c.name and c.name ~= "") and c.name or ("Q " .. (c.cue_number or "?"))
-    ImGui.TextWrapped(ctx, "Cue \"" .. name_str .. "\" cannot find its source track.\nThe track may have been deleted or the project changed.")
-    ImGui.Spacing(ctx); ImGui.Separator(ctx); ImGui.Spacing(ctx)
-
-    local avail_w = ImGui.GetContentRegionAvail(ctx)
-    local btn_w = math.floor((avail_w - FUNC.sz(8)) / 2)
-    local btn_h = FUNC.sz(28)
-
-    -- ASSIGN: 從現有track中選擇 -- pick from existing tracks
-    if ImGui.Button(ctx, "Assign", btn_w, btn_h) then
-      ImGui.OpenPopup(ctx, "##assign_track_" .. ci)
+-- 處理動作：都吃一串警告，單筆和整批走同一條路 -- actions take a list, so single and batch share one path
+local function al_ignore(list) for _, a in ipairs(list) do alert_ignored[a.key] = true end end
+local function al_delete_cues(list)
+  selected = {}; for _, a in ipairs(list) do selected[a.ci] = true end
+  FUNC.remove_selected()  -- 一次刪完＝一步 Undo -- one removal = one undo step
+end
+local function al_delete_envs(list)
+  for i = #list, 1, -1 do  -- 從後面刪，前面的 index 才不會跑掉 -- back to front keeps earlier indexes valid
+    FUNC.fx_env_remove(list[i].c, list[i].idx)
+  end
+  fx_env_edit_idx = nil; FUNC.save_cues()
+end
+-- apply=true：把軌道上被改的音量／Pan 收進 cue；false：丟掉改動 -- true: take the track's change into the cue; false: discard it
+local function al_level(list, apply)
+  for _, a in ipairs(list) do
+    local c, w = a.c, track_warns[a.c.id]
+    local tr = w and FUNC.get_tr(c.track_idx)
+    if tr then
+      if w.vol then
+        if apply then c.volume = w.vol_val > 0 and (20 * math.log(w.vol_val, 10)) or prefs.vol_min end
+        reaper.SetMediaTrackInfo_Value(tr, "D_VOL", 1.0)  -- 歸零，envelope 接管 -- back to 0 dB, the envelope takes over
+      end
+      if w.pan then
+        if apply then c.pan = w.pan_val end
+        reaper.SetMediaTrackInfo_Value(tr, "D_PAN", 0)
+        for _, pid in ipairs(c.preview_ids or {}) do FUNC.pv_set_pan(pid, c.pan or 0) end
+      end
     end
-    if ImGui.BeginPopup(ctx, "##assign_track_" .. ci) then
-      local tc = reaper.CountTracks(0)
-      if tc == 0 then
-        ImGui.TextDisabled(ctx, "No tracks in project")
-      else
-        for ti = 0, tc - 1 do
-          if ImGui.Selectable(ctx, string.format("%d: %s", ti + 1, FUNC.tr_name(ti))) then
-            c.track_idx = ti; c.track_guid = FUNC.tr_guid(ti); c.track_invalid = false
-            track_warns[c.id] = nil
-            FUNC.refresh_cue_dur(c)  -- 重新計算duration -- recalc duration
-            FUNC.save_cues()
-            popup.warn_missing = false
+    track_warns[c.id] = nil
+  end
+  if apply then FUNC.save_cues() end
+end
+local function al_set_track(c, ti)
+  c.track_idx = ti; c.track_guid = FUNC.tr_guid(ti); c.track_invalid = false
+  track_warns[c.id] = nil
+  FUNC.refresh_cue_dur(c); FUNC.save_cues()
+end
+local function al_browse(list)
+  local c = list[1].c
+  local ret, file = reaper.GetUserFileNameForRead("", "Select Audio File", "")
+  if not ret or file == "" then return end
+  local ti = reaper.CountTracks(0)
+  reaper.InsertTrackAtIndex(ti, true)
+  local tr = reaper.GetTrack(0, ti); if not tr then return end
+  reaper.SetOnlyTrackSelected(tr)
+  reaper.SetEditCurPos(0, false, false)
+  reaper.InsertMedia(file, 0)
+  local fname = file:match("([^/\\]+)$") or file
+  fname = fname:match("(.+)%..+$") or fname
+  reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", fname, true)
+  if (c.name or "") == "" then c.name = fname end
+  al_set_track(c, ti)
+end
+
+local ALERT_SECS = {
+  {kind="missing", title="Source Missing", detail=function(a) return "" end,
+    all={{"Ignore All", al_ignore}, {"Delete All", al_delete_cues, "danger"}},
+    row={{"Assign", function(l) popup.alert_assign = l[1].c.id end}, {"Browse", al_browse}, {"Delete", al_delete_cues}}},
+  {kind="fx", title="FX Missing", detail=function(a) local fe = a.c.fx_envs[a.idx]; return (fe.fx_name or "?") .. " / " .. (fe.param_name or "?") end,
+    all={{"Ignore All", al_ignore}, {"Delete Envelopes", al_delete_envs, "danger"}},
+    row={{"Delete Envelope", al_delete_envs}}},
+  {kind="level", title="Track Level Changed", detail=function(a) local w = track_warns[a.c.id]; return (w.vol and ("Vol " .. w.vol) or "") .. ((w.vol and w.pan) and "   " or "") .. (w.pan and ("Pan " .. w.pan) or "") end,
+    all={{"Ignore All", al_ignore}, {"Restore All", function(l) al_level(l, false) end}, {"Apply All", function(l) al_level(l, true) end, "primary"}},
+    row={{"Restore", function(l) al_level(l, false) end}, {"Apply", function(l) al_level(l, true) end}}},
+}
+
+-- 右緣對齊的一排按鈕；回傳按鈕群左緣 x、被按的動作 -- right-aligned buttons; returns their left edge and the clicked action
+local function al_buttons(id, defs, x_right, y, h)
+  local fsz, pad, gap = FUNC.sz(12), FUNC.sz(16), FUNC.sz(4)
+  local x, hit = x_right, nil
+  ImGui.PushFont(ctx, FONT, fsz)
+  local ws = {}; for i, d in ipairs(defs) do ws[i] = ImGui.CalcTextSize(ctx, d[1], 0, 0) + pad end
+  ImGui.PopFont(ctx)
+  for i = #defs, 1, -1 do
+    x = x - ws[i]
+    ImGui.SetCursorScreenPos(ctx, x, y)
+    if FUNC.ui_btn("##" .. id .. i, defs[i][1], defs[i][3] or "neutral", {w = ws[i], h = h, fsz = fsz}) then hit = defs[i][2] end
+    x = x - gap
+  end
+  return x, hit
+end
+
+function FUNC.draw_alerts()
+  if not popup.alerts then return end
+  local al = FUNC.collect_alerts()
+  if al.n == 0 then popup.alerts = false; return end
+
+  ImGui.SetNextWindowSize(ctx, FUNC.sz(560), FUNC.sz(320), ImGui.Cond_FirstUseEver())
+  ImGui.SetNextWindowPos(ctx, (tbl.x1 + tbl.x2) / 2, tbl.y1 + FUNC.sz(12), ImGui.Cond_Appearing(), 0.5, 0)
+  ImGui.PushStyleColor(ctx, ImGui.Col_WindowBg(), C.chrome)
+  local vis, op = ImGui.Begin(ctx, "Alerts###Alerts", true, ImGui.WindowFlags_NoCollapse() | ImGui.WindowFlags_NoDocking())
+  local run, run_list  -- 畫完才執行，免得邊畫邊改清單 -- run after drawing so the list isn't changed mid-draw
+  if vis then
+    ImGui.PushFont(ctx, FONT, FUNC.sz(13))
+    if FUNC.begin_scroll("##alerts_list", -1, -1) then
+      local dl = ImGui.GetWindowDrawList(ctx)
+      local row_h, btn_h, pad = FUNC.sz(28), FUNC.sz(22), FUNC.sz(6)
+      local lh = ImGui.GetTextLineHeight(ctx)
+      for _, sec in ipairs(ALERT_SECS) do
+        local list = al[sec.kind]
+        if #list > 0 then
+          local x, y = ImGui.GetCursorScreenPos(ctx)
+          local w = ImGui.GetContentRegionAvail(ctx)
+          ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + row_h, C.card_hdr, FUNC.rad("s"))
+          ImGui.DrawList_AddTextEx(dl, FONT_B, FUNC.sz(11), x + pad, y + (row_h - FUNC.sz(11)) / 2, C.text, sec.title:upper() .. "  " .. #list)
+          local _, hit = al_buttons("al_all_" .. sec.kind, sec.all, x + w - pad, y + (row_h - btn_h) / 2, btn_h)
+          if hit then run, run_list = hit, list end
+          ImGui.SetCursorScreenPos(ctx, x, y); ImGui.Dummy(ctx, w, row_h)
+          for i, a in ipairs(list) do
+            local rx, ry = ImGui.GetCursorScreenPos(ctx)
+            local id = sec.kind .. i
+            local bx, rhit = al_buttons("al_" .. id, sec.row, rx + w - pad, ry + (row_h - btn_h) / 2, btn_h)
+            if rhit then run, run_list = rhit, {a} end
+            -- 點名稱 → 在表格選取並捲到它 -- click the name → select it in the table and scroll there
+            ImGui.SetCursorScreenPos(ctx, rx, ry)
+            if ImGui.InvisibleButton(ctx, "##al_sel_" .. id, math.max(1, bx - rx), row_h) then FUNC.sel1(a.ci); tbl.nav_row = a.ci; tbl.nav_dir = 1 end
+            if ImGui.IsItemHovered(ctx) then ImGui.DrawList_AddRectFilled(dl, rx, ry, bx, ry + row_h, C.ghost_h, FUNC.rad("s")) end
+            local ty = ry + (row_h - lh) / 2
+            ImGui.DrawList_PushClipRect(dl, rx, ry, math.max(rx + 1, bx), ry + row_h, true)
+            local q = "Q" .. ((a.c.cue_number or "") ~= "" and a.c.cue_number or "?")
+            ImGui.DrawList_AddText(dl, rx + pad, ty, C.gold, q)
+            local tx = rx + pad + math.max(FUNC.sz(40), ImGui.CalcTextSize(ctx, q, 0, 0) + FUNC.sz(8))
+            local nm = (a.c.name or "") ~= "" and a.c.name or "(unnamed)"
+            ImGui.DrawList_AddText(dl, tx, ty, C.text, nm)
+            ImGui.DrawList_AddText(dl, tx + ImGui.CalcTextSize(ctx, nm, 0, 0) + FUNC.sz(12), ty, C.dim, sec.detail(a))
+            ImGui.DrawList_PopClipRect(dl)
+            ImGui.SetCursorScreenPos(ctx, rx, ry); ImGui.Dummy(ctx, w, row_h)
           end
+          ImGui.Dummy(ctx, 0, FUNC.sz(6))
         end
       end
-      ImGui.EndPopup(ctx)
-    end
-
-    ImGui.SameLine(ctx)
-
-    -- BROWSE: 瀏覽音訊檔案，建立新track -- browse audio file, create new track
-    if ImGui.Button(ctx, "Browse", btn_w, btn_h) then
-      local ret, file = reaper.GetUserFileNameForRead("", "Select Audio File", "")
-      if ret and file ~= "" then
+      if run then run(run_list) end
+      if popup.alert_assign then popup._al_assign_id = popup.alert_assign; popup.alert_assign = nil; ImGui.OpenPopup(ctx, "##al_assign") end
+      if ImGui.BeginPopup(ctx, "##al_assign") then
+        local _, c = FUNC.find_id(popup._al_assign_id or "")
         local tc = reaper.CountTracks(0)
-        reaper.InsertTrackAtIndex(tc, true)
-        local new_tr = reaper.GetTrack(0, tc)
-        if new_tr then
-          reaper.SetOnlyTrackSelected(new_tr)
-          reaper.SetEditCurPos(0, false, false)
-          reaper.InsertMedia(file, 0)
-          local fname = file:match("([^/\\]+)$") or file
-          fname = fname:match("(.+)%..+$") or fname
-          reaper.GetSetMediaTrackInfo_String(new_tr, "P_NAME", fname, true)
-          c.track_idx = tc; c.track_guid = FUNC.tr_guid(tc); c.track_invalid = false
-          c.name = (c.name == "" or c.name == nil) and fname or c.name  -- 只在name空時自動填 -- auto-fill name if empty
-          track_warns[c.id] = nil
-          FUNC.refresh_cue_dur(c)
-          FUNC.save_cues()
-          popup.warn_missing = false
+        if tc == 0 or not c then ImGui.TextDisabled(ctx, "—") end
+        for ti = 0, (c and tc or 0) - 1 do
+          if ImGui.Selectable(ctx, string.format("%d: %s", ti + 1, FUNC.tr_name(ti))) then al_set_track(c, ti) end
         end
+        ImGui.EndPopup(ctx)
       end
+      ImGui.EndChild(ctx)
     end
-
-    -- DELETE + DISMISS 第二列 -- second row
-    if ImGui.Button(ctx, "Delete", btn_w, btn_h) then
-      FUNC.remove_cue(ci)
-      track_warns[c.id] = nil
-      popup.warn_missing = false
-    end
-    ImGui.SameLine(ctx)
-    if ImGui.Button(ctx, "Dismiss", btn_w, btn_h) then
-      popup.warn_missing = false
-    end
-
-    ImGui.End(ctx)
+    ImGui.PopFont(ctx); ImGui.End(ctx)
   end
-  if not op then popup.warn_missing = false end
-  ImGui.PopStyleColor(ctx, 2)
-end
-
--- FX Envelope missing FX 警告 -- missing fx for fx_env warning popup
-function FUNC.draw_fx_env_missing_popup()
-  if not fx_env_missing_warn then return end
-  local w = fx_env_missing_warn
-  -- 找到對應 cue（O(1) id_map 查找）
-  local _, c = FUNC.find_id(w.cue_id)
-  if not c or not c.fx_envs or not c.fx_envs[w.env_idx] then fx_env_missing_warn = nil; return end
-
-  ImGui.SetNextWindowFocus(ctx)
-  ImGui.SetNextWindowSizeConstraints(ctx, FUNC.sz(340), 0, FUNC.sz(340), FUNC.sz(300))
-  ImGui.PushStyleColor(ctx, ImGui.Col_TitleBg(), (C.danger & 0xFFFFFF00) | 150)
-  ImGui.PushStyleColor(ctx, ImGui.Col_TitleBgActive(), C.danger)
-  local vis, op = ImGui.Begin(ctx, "FX Envelope: FX Missing###fxe_missing_popup", true,
-    ImGui.WindowFlags_NoCollapse() | ImGui.WindowFlags_AlwaysAutoResize() | ImGui.WindowFlags_NoResize())
-  if vis then
-    local cname = (c.name and c.name ~= "") and c.name or ("Q " .. (c.cue_number or "?"))
-    ImGui.TextWrapped(ctx, "Cue \"" .. cname .. "\" has an FX envelope whose FX is missing:")
-    ImGui.Spacing(ctx)
-    ImGui.BulletText(ctx, (w.fx_name or "?") .. "  /  " .. (w.param_name or "?"))
-    ImGui.Spacing(ctx); ImGui.Separator(ctx); ImGui.Spacing(ctx)
-
-    local avail_w = ImGui.GetContentRegionAvail(ctx)
-    local btn_w = math.floor((avail_w - FUNC.sz(8)) / 2)
-    local btn_h = FUNC.sz(28)
-
-    if ImGui.Button(ctx, "Delete Envelope", btn_w, btn_h) then
-      FUNC.fx_env_remove(c, w.env_idx)
-      if fx_env_edit_idx == w.env_idx then fx_env_edit_idx = nil end
-      FUNC.save_cues()
-      fx_env_missing_warn = nil
-    end
-    ImGui.SameLine(ctx)
-    if ImGui.Button(ctx, "Dismiss", btn_w, btn_h) then
-      fx_env_missing_warn = nil
-    end
-    ImGui.End(ctx)
-  end
-  if not op then fx_env_missing_warn = nil end
-  ImGui.PopStyleColor(ctx, 2)
+  if not op then popup.alerts = false end
+  ImGui.PopStyleColor(ctx, 1)
 end
 
 ---------------------------------------------------------------------
@@ -1596,7 +1639,7 @@ local SEL_PASTE_GROUPS = {
     {key="rate",       label="Rate",              fields={"rate"},                                  show=function(s) return any_type(s,"PLAY") end},
     {key="pitch",      label="Pitch",             fields={"pitch","preserve_pitch"},                show=function(s) return any_type(s,"PLAY") end},
     {key="auto_go",    label="Auto-Go",           fields={"auto_go"},                               show=function(s) return any_of(s, function(c) return c.type ~= "SPACER" end) end},
-    {key="kill_above", label="Kill Above",        fields={"kill_above"},                            show=function(s) return any_of(s, function(c) return c.type ~= "SPACER" end) end},
+    {key="kill_above", label="Kill",              fields={"kill_above"},                            show=function(s) return any_of(s, function(c) return c.type ~= "SPACER" end) end},
     {key="loop",       label="Loop + Count",      fields={"loop","loop_count"},                     show=function(s) return any_type(s,"PLAY","MIDI","GROUP") end},
     {key="cue_color",  label="Color",             fields={"cue_color"},                             show=function(s) return true end},
     {key="spacer",     label="Spacer Style",      fields={"spacer_align","spacer_text_color","spacer_border_color","spacer_bold","spacer_italic","spacer_alpha"}, show=function(s) return any_type(s,"SPACER") end},
@@ -1690,7 +1733,7 @@ function FUNC.draw_sel_paste_popup()
     local btm_h = FUNC.sz(54)  -- 預留底部按鈕區 -- reserve bottom area
     local body_h = math.max(FUNC.sz(120), avail_h - btm_h)
     local left_w = FUNC.sz(110)
-    if ImGui.BeginChild(ctx, "##sp_left", left_w, body_h, ImGui.ChildFlags_Borders and ImGui.ChildFlags_Borders() or 0) then
+    if FUNC.begin_scroll("##sp_left", left_w, body_h, ImGui.ChildFlags_Borders and ImGui.ChildFlags_Borders() or 0) then
       for _, tab in ipairs(SEL_PASTE_TABS) do
         local sel = (popup.sel_paste_tab == tab.id)
         if ImGui.Selectable(ctx, tab.label.."##sp_t_"..tab.id, sel) then
@@ -1700,7 +1743,7 @@ function FUNC.draw_sel_paste_popup()
       ImGui.EndChild(ctx)
     end
     ImGui.SameLine(ctx)
-    if ImGui.BeginChild(ctx, "##sp_right", -1, body_h, ImGui.ChildFlags_Borders and ImGui.ChildFlags_Borders() or 0) then
+    if FUNC.begin_scroll("##sp_right", -1, body_h, ImGui.ChildFlags_Borders and ImGui.ChildFlags_Borders() or 0) then
       local groups = sel_paste_visible_groups(popup.sel_paste_tab, srcs)
       if #groups == 0 then
         ImGui.PushStyleColor(ctx, ImGui.Col_Text(), FUNC.rgba(150,150,160))

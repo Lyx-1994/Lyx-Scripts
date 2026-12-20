@@ -23,7 +23,7 @@ function FUNC.draw_edit_section_waveform(ectx)
 
           -- ─── Left column: FX chain ─── matches envelope section layout
           ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding(), mepad, 0)
-          if ImGui.BeginChild(ctx, "##midi_left", mleft_w, mtab_h, ImGui.ChildFlags_AlwaysUseWindowPadding()) then
+          if FUNC.begin_scroll("##midi_left", mleft_w, mtab_h, ImGui.ChildFlags_AlwaysUseWindowPadding()) then
             ImGui.PushFont(ctx, FONT, FUNC.sz(13))
             local tr = FUNC.get_tr(c.track_idx)
             c._midi_fx_sel = c._midi_fx_sel or {}
@@ -355,7 +355,7 @@ function FUNC.draw_edit_section_waveform(ectx)
 
         -- ─── 控制區：Trim + Env ─── -- controls: trim + envelope dropdown
         ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding(), epad, 0)  -- 內容左右EDGE_PAD，scrollbar在右padding之後貼邊 -- content padded, scrollbar after right padding flush to edge
-        if ImGui.BeginChild(ctx, "##wf_left", has_display and left_w or -1, tab_h, ImGui.ChildFlags_AlwaysUseWindowPadding()) then
+        if FUNC.begin_scroll("##wf_left", has_display and left_w or -1, tab_h, ImGui.ChildFlags_AlwaysUseWindowPadding()) then
           ImGui.PushFont(ctx, FONT, FUNC.sz(13))
 
         -- Trim In/Out（含GROUP有效trim）-- includes parent GROUP trim effect
@@ -1571,8 +1571,10 @@ function FUNC.draw_edit_section_waveform(ectx)
               -- B3：滾動 child 只包 lanes；end handle + ruler 由外部釘底
               -- B3: scroll child holds lanes only; end handle + ruler pinned externally
               local child_h = gw_avail_h - sticky_total
+              FUNC.scroll_pre("##gw_scroll", "y", true)
               if ImGui.BeginChild(ctx, "##gw_scroll", gw_w_full, child_h, ImGui.ChildFlags_None(),
-                ImGui.WindowFlags_NoScrollbar()) then
+                ImGui.WindowFlags_NoScrollbar() | ImGui.WindowFlags_NoScrollWithMouse()) then  -- 上下捲由 draw_group_waveform 手動處理（Shift 時不捲）-- vertical scroll handled manually
+                FUNC.scroll_post("##gw_scroll", "y")
                 gw_w = ImGui.GetContentRegionAvail(ctx) - epad
                 local gw_x, gw_y = ImGui.GetCursorScreenPos(ctx)
                 local gw_dl = ImGui.GetWindowDrawList(ctx)

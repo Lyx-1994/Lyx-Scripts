@@ -123,6 +123,7 @@ function FUNC.play_cue(c)
   -- runtime GROUP trim override 優先於 cue 自身 trim -- GROUP trim override takes priority
   local ts = c._rt_trim_start or c.trim_start or 0
   local te = c._rt_trim_end or ((c.trim_end and c.trim_end > 0) and c.trim_end or c.total_dur)
+  c._play_te = c._rt_trim_end  -- group trim 裁掉的結尾：播完偵測要跟聲音一致 -- end imposed by the group trim, so end detection matches the audio
   c._rt_trim_start = nil; c._rt_trim_end = nil  -- 用完即清 -- clear after use
   local cue_rate = c.rate or 1.0; if cue_rate <= 0 then cue_rate = 1.0 end
   c._raw_trim_dur = te - ts  -- 保存原始trim後時長，供rate變更時重算eff_dur -- raw trimmed duration for rate recalc
@@ -278,7 +279,7 @@ function FUNC.kill_cue(c)
   else FUNC.midi_note_off(c) end  -- Phase 1 legacy fallback
   FUNC.fx_env_disengage(c)  -- 還原FX參數 (先做，因為env_restore_track可能銷毀_trk_state) -- disengage fx envs first
   FUNC.env_restore_track(c)  -- 還原軌道狀態 -- restore track state on kill
-  c.state=STATE.IDLE;c.play_t0=0;c.loop_go_fired=nil;c.loop_done=nil end  -- 清除 loop 旗標，讓下次播放能再次觸發
+  c.state=STATE.IDLE;c.play_t0=0;c.loop_go_fired=nil;c.loop_done=nil;c._grp_run=nil end  -- 清除 loop 旗標，讓下次播放能再次觸發
 
 -- 建立item指紋：用於偵測REAPER軌道item變更(切割/移動/刪除) -- build item fingerprint for detecting track item changes
 function FUNC.item_fingerprint(ti)

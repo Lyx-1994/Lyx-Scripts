@@ -5,6 +5,7 @@ so root scripts land in Scripts/Lyx Scripts/ exactly like the hand-copied folder
 Version of each package = date of the last commit touching that file, so editing + committing
 a script is enough to make ReaPack offer an update. No header comments needed in scripts."""
 import re, subprocess, sys
+from pathlib import Path
 from datetime import datetime, timezone
 from urllib.parse import quote
 from xml.sax.saxutils import escape, quoteattr
@@ -27,7 +28,15 @@ def git(*a): return subprocess.check_output(["git", *a], text=True)
 # renamed scripts keep their old ReaPack package name, so a sync updates them in place (shown under the new name).
 # map lives in the fixer script that also re-points shortcuts: tools/Lyx_Fix renamed scripts (2026-12).lua
 OLD_NAME = {new: old for old, new in re.findall(r'\{ "([^"]+)", "([^"]+)" \}',
-            open("tools/Lyx_Fix renamed scripts (2026-12).lua", encoding="utf-8").read())}
+            next(Path("tools").glob("Lyx_Fix renamed scripts (2026-12).*")).read_text(encoding="utf-8"))}
+
+# Update notes shown by ReaPack: the "[New] / [Fix] / [Improve] / [Remove]" lines under @changelog at the top of a script.
+# Third-party scripts with other changelog styles are left out. Replace the lines on every release (only the latest version is indexed).
+def changelog(f, h):
+    head = git("show", f"{h}:{f}")[:8000]
+    if "@changelog" not in head: return []
+    notes = re.findall(r"^[ \t-]*(\[(?:New|Fix|Improve|Remove)\] .+?)[ \t]*$", head.split("@changelog", 1)[1], re.M)
+    return ["        <changelog><![CDATA[" + "\n".join(notes).replace("]]>", "]] >") + "]]></changelog>"] if notes else []
 
 # Private code lives between LYX_PRIVATE markers; the git clean filter strips it on add.
 # ponytail: the filter is per-clone config (git config filter.lyxprivate.clean ...), this catches a clone without it.
@@ -97,6 +106,7 @@ for cat in sorted(cats):
         elif name in OLD_NAME: m += f" file={quoteattr(name)}"  # package keeps the old name, file gets the new one
         out.append(f"    <reapack name={quoteattr(OLD_NAME.get(name, name))} type=\"script\" desc={quoteattr(name[:-4])}>")
         out.append(f"      <version name=\"{ts:%Y.%m.%d.%H%M}\" author=\"Lyx\" time=\"{ts:%Y-%m-%dT%H:%M:%SZ}\">")
+        out += changelog(f, h)
         out.append(f"        <source{m}>{escape(url)}</source>")
         for x in EXTRA.get(f, []):
             out.append(f"        <source file={quoteattr('../' + x)}>{escape(f'https://github.com/{REPO}/raw/{h}/{quote(x)}')}</source>")
@@ -107,6 +117,7 @@ for cat in sorted(cats):
             name = main_file.rsplit("/", 1)[-1]
             out.append(f"    <reapack name={quoteattr(name)} type=\"script\" desc={quoteattr(name[:-4])}>")
             out.append(f"      <version name=\"{ts:%Y.%m.%d.%H%M}\" author=\"Lyx\" time=\"{ts:%Y-%m-%dT%H:%M:%SZ}\">")
+            out += changelog(main_file, h)
             for f in parts:
                 url = f"https://github.com/{REPO}/raw/{h}/{quote(f)}"
                 m = ' main="main"' if f == main_file else ""

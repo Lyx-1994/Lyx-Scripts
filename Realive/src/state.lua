@@ -27,7 +27,7 @@ fx_env_list_mq={}    -- list 區 marquee 框選狀態 -- marquee state for env l
 _scroll_to_next_go=false  -- 啟動／載入後一次性 scroll cue table 到 next_go
 fx_env_drag={}       -- fx env 點拖曳狀態 -- drag state for fx env points
 fx_env_pending=nil  -- FX env新增等待狀態：{cue_id,init_tr,init_fx,init_param} -- pending state for FX param capture
-fx_env_missing_warn=nil  -- 遺失FX警告popup狀態：{cue_id,env_idx,fx_name,param_name} -- missing FX warning popup
+alert_ignored={}  -- 已忽略的警告 [cue id..種類]；狀況解除就自動移除 -- ignored alerts; dropped once the problem is gone
 show_name=""   -- 目前 show 名稱（空=unsaved）
 project_notes=""  -- 專案備註（per realive project）-- project-level notes
 dirty=false    -- 有未儲存修改
@@ -38,8 +38,7 @@ popup={settings=false,save=false,load=false,shortcuts=false,
   reset_mode=false, reset_drag=nil, reset_cooldown=0,  -- 欄位重置模式 -- column reset mode; reset_drag={sx,sy,ex,ey} screen coords; cooldown frames after exit
   edit=(prefs.edit_open == 1),edit_ci=0,edit_backup=nil,edit_list={},  -- edit用pref記憶開關狀態 -- edit panel state from prefs
   save_title_buf="",load_sel="",theme_name_buf="",fade_chart_tab="all",
-  warn=false,warn_ci=0,
-  warn_missing=false,warn_missing_ci=0,  -- track遺失popup -- missing track popup
+  alerts=false,  -- 警告面板 -- alerts panel
   save_overwrite=false,
   sel_paste=false, sel_paste_tab="basic", sel_paste_fields={}, sel_paste_msg=nil}
 last_master=prefs.master_vol

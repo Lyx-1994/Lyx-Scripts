@@ -2,6 +2,30 @@
 -- Realive v0.96 - QLab-style Show Controller for REAPER
 -- CF_Preview Engine + ReaImGui + Lyx + Claude(<< YOU ARE AWESOME)
 -- ==========================================================================
+--[[
+@changelog
+  [New] Kill has three states: click to cycle Off → Kill Above → Kill All
+  [New] Hold and drag across Auto / Kill / Loop boxes to set many cues at once
+  [New] Alerts panel: every warning in one list, with Ignore All / Delete All / Restore All / Apply All
+  [New] Mouse wheel speed setting (Preferences > Shortcuts)
+  [New] Waveform resolution setting: Eco / High
+  [New] Colors tab: six base colors drive the whole theme; built-in themes can be duplicated
+  [Fix] Auto-Go no longer jumps or replays cues when GO is pressed during a chain
+  [Fix] Auto-Go after a group waits for the whole group to finish
+  [Fix] Auto-Go after a cue with a loop count starts once, after the last round
+  [Fix] The GO pointer stays where you put it while a chain is running
+  [Fix] Trimmed groups no longer start Auto-Go children twice
+  [Improve] Re# renumbers the selected cues only; children of a collapsed group are skipped
+  [Improve] Notes in the cue list open the native editor (Chinese / Japanese input works)
+  [Improve] A collapsed group shows the alert icon when a cue inside has one
+  [Fix] Digits 0 3 5 6 8 9 no longer look smaller in bold text
+  [Improve] Smooth, less sensitive mouse wheel scrolling
+  [Improve] Edit panel: wheel scrolls vertically, Shift + wheel scrolls horizontally
+  [Improve] Trim handles are easier to grab
+  [Improve] Route fader handles match the slim trim handles
+  [Improve] Faster waveform display at high zoom
+  [Remove] Separate pop-up windows for each warning
+]]
 
 version = 0.96
 
@@ -93,7 +117,8 @@ make_ctx()
 -- UI font: macOS system font (SF Pro), CJK falls back to PingFang. If it renders wrong, set back to "sans-serif"
 local UI_FONT = ".AppleSystemUIFont"
 FONT = ImGui.CreateFont(UI_FONT)
-FONT_B = ImGui.CreateFont(UI_FONT,ImGui.FontFlags_Bold())
+-- 粗體不用系統字型：ReaImGui 載入它的粗體時，0 3 5 6 8 9 會變小 -- not the system font: ReaImGui draws its bold 0 3 5 6 8 9 too small
+FONT_B = ImGui.CreateFont("Helvetica Neue",ImGui.FontFlags_Bold())
 -- 數字欄：Helvetica Neue 的數字本身等寬，對齊不跳動又不像工程字型 -- tabular digits without the terminal look
 FONT_MONO = ImGui.CreateFont("Helvetica Neue")
 -- SMuFL音符字體：檢查檔案存在再載入，fallback到sans-serif -- music notation font with fallback
@@ -158,7 +183,7 @@ local function engine_frame()
     paused_cues = {}; cancelled_fades = {}; soft_kill = {}
     selected = {}; last_click = 0; next_go = 0; next_go_hidden = false
     ie = {active=false,row=0,col="",buf="",t=0}
-    popup.warn = false; popup.warn_missing = false; popup.trim = false; popup.fade_edit = false
+    popup.alerts = false; alert_ignored = {}; popup.trim = false; popup.fade_edit = false
     popup.settings = false; popup.save = false; popup.load = false; popup.shortcuts = false
     dur_cache = {}; id_map = {}
     -- _realive_tracks 是 project-specific GUID 集合，切 project 必須清 -- per-project, must reset
@@ -166,7 +191,7 @@ local function engine_frame()
     -- 拖曳/marquee/envelope 等暫態：切 project 卡在中途會操作不存在的 ci -- transient drags
     drag = {src_ci=nil,cue_id=nil,backup=nil,multi=false,block_n=1,click_off=0,pending_desel_ci=nil,vol_ci=nil}
     marquee_state = {}
-    fx_env_drag = {}; fx_env_pending = nil; fx_env_missing_warn = nil
+    fx_env_drag = {}; fx_env_pending = nil;
     if wf_handle then wf_handle.dragging = nil end
     if FUNC.wf_sel_clear then FUNC.wf_sel_clear() end
     if env_drag then
@@ -227,8 +252,8 @@ local function ui_frame()
     {ImGui.Col_Border(), C.line2},
     {ImGui.Col_Text(), C.text},
     {ImGui.Col_TextDisabled(), C.dim},
-    {ImGui.Col_TitleBg(), C.chrome},
-    {ImGui.Col_TitleBgActive(), C.chrome},
+    {ImGui.Col_TitleBg(), C.title_bg},        -- 標題列最深，跟工具列、底部狀態列分層 -- darkest; distinct from toolbar & status bar
+    {ImGui.Col_TitleBgActive(), C.title_bg},
     {ImGui.Col_TitleBgCollapsed(), C.gold},  -- 摺疊時金色標題列 -- gold collapsed title
     {ImGui.Col_ScrollbarBg(), 0},
     {ImGui.Col_ScrollbarGrab(), FUNC.rgba(255,255,255,40)},
@@ -247,8 +272,9 @@ local function ui_frame()
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_PopupBorderSize(), 1)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameBorderSize(), 1)  -- 輸入框/勾選框細外框 -- hairline on fields & checkboxes
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding(), 6, 6)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_GrabMinSize(), FUNC.sz(FADER_KNOB_H))  -- 橫向滑桿把手跟 fader / trim 同寬 -- slider grab as slim as fader / trim
 
-  local modal_open = popup.warn or popup.settings or popup.save or popup.load or popup.reset_mode
+  local modal_open = popup.settings or popup.save or popup.load or popup.reset_mode
   ImGui.PushFont(ctx, FONT, FUNC.sz(15))
   ImGui.SetNextWindowSize(ctx, FUNC.sz(1200), FUNC.sz(660), ImGui.Cond_FirstUseEver())
   local window_flags = ImGui.WindowFlags_NoScrollbar() | ImGui.WindowFlags_NoScrollWithMouse()
@@ -300,7 +326,7 @@ local function ui_frame()
     local tc_y = wy + (tb_h - tc_th) * 0.5
     local title_col = modal_open and FUNC.rgba(200,200,210,60) or FUNC.rgba(200,200,210,255)  -- modal時標題也dim -- dim title when modal
     ImGui.DrawList_AddTextEx(title_dl, FONT, FUNC.sz(15), tc_x, tc_y, title_col, title_center_text)
-    FUNC.handle_keys(); FUNC.draw_toolbar(); draw_fault_banner(); ImGui.Spacing(ctx)
+    FUNC.notes_poll(); FUNC.handle_keys(); FUNC.draw_toolbar(); draw_fault_banner(); ImGui.Spacing(ctx)
     -- column寬度共用：table永遠在同一個child裡 -- shared column widths via same child window
     local _, avail_h = ImGui.GetContentRegionAvail(ctx)
     local btm_h = FUNC.sz(56)
@@ -310,7 +336,11 @@ local function ui_frame()
       local drag_h = FUNC.sz(6)  -- 拖曳區高度 -- drag handle height
       -- 扣掉 bottom bar + item spacings + gap + drag handle
       local content_h = avail_h - btm_h - sp_y * 4 - gap - drag_h
-      local edit_h = math.floor(content_h * edit_ratio)
+      -- edit 面板固定像素高：拖視窗大小時只有表格伸縮（舊存檔用比例換算一次）
+      -- fixed-pixel edit height: resizing the window only grows/shrinks the table (legacy ratio converted once)
+      local min_tbl = FUNC.sz(80)
+      if (prefs.edit_px or 0) <= 0 then prefs.edit_px = math.floor(content_h * edit_ratio) end
+      local edit_h = math.max(FUNC.sz(120), math.min(prefs.edit_px, content_h - min_tbl))
       local table_h = content_h - edit_h
       -- 上方：cue table -- top: cue table (always same child ID)
       if ImGui.BeginChild(ctx, "##cue_child", -1, table_h) then
@@ -329,13 +359,12 @@ local function ui_frame()
       if drag_act then
         local _, mouse_dy = ImGui.GetMouseDelta(ctx)
         if mouse_dy ~= 0 then
-          edit_ratio = FUNC.clamp(edit_ratio - mouse_dy / content_h, 0.25, 0.65)  -- 最小1/4視窗高度 -- min 1/4 window height
+          prefs.edit_px = math.floor(FUNC.clamp(edit_h - mouse_dy, FUNC.sz(120), content_h - min_tbl))
         end
         edit_drag = true
       elseif edit_drag then
         -- 拖曳結束，儲存高度比例 -- drag ended, persist height ratio
         edit_drag = false
-        prefs.edit_ratio = math.floor(edit_ratio * 100 + 0.5)
         FUNC.save_prefs()
       end
       -- 分隔條視覺：hover/drag時亮色 -- separator visual feedback
@@ -371,9 +400,9 @@ local function ui_frame()
     FUNC.draw_bottom()
     ImGui.End(ctx)
   end
-  FUNC.draw_settings(); FUNC.draw_output_maps(); FUNC.draw_save_popup(); FUNC.draw_load_popup(); FUNC.draw_trim(); FUNC.draw_fade_edit(); FUNC.draw_warn_popup(); FUNC.draw_warn_missing_popup(); FUNC.draw_fx_env_missing_popup(); FUNC.draw_sel_paste_popup()
+  FUNC.draw_settings(); FUNC.draw_output_maps(); FUNC.draw_save_popup(); FUNC.draw_load_popup(); FUNC.draw_trim(); FUNC.draw_fade_edit(); FUNC.draw_alerts(); FUNC.draw_sel_paste_popup()
 
-  ImGui.PopFont(ctx); ImGui.PopStyleVar(ctx, 10); ImGui.PopStyleColor(ctx, #STYLE_COLS)
+  ImGui.PopFont(ctx); ImGui.PopStyleVar(ctx, 11); ImGui.PopStyleColor(ctx, #STYLE_COLS)
   return op
 end
 

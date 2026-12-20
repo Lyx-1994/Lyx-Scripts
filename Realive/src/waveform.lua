@@ -5,6 +5,7 @@
 ---------------------------------------------------------------------
 -- WAVEFORM STATE (per-cue cache)
 ---------------------------------------------------------------------
+local wf_gcache = {}  -- group_id -> 合併後 peaks + 簽章 -- merged group peaks + signature
 local wf_cache = {}  -- cue_id -> {peaks={}, dur=0, srate=0, n_ch=0, src_hash=""}
 local wf_view = {}   -- cue_id -> {zoom=1, pos=0, v_zoom=1} -- 視圖狀態保留
 
@@ -44,96 +45,186 @@ function FUNC.wf_get_peaks(src, srate, start_sec, end_sec, num_pixels)
   return peaks
 end
 
+-- 波形條寬：High=每像素 1 條線；Eco=每 3px 一條 2px 寬的條（取樣數、繪製數都約 1/3）
+-- bar step: High = 1 line per pixel; Eco = one 2px bar every 3px (≈1/3 the peaks and draw calls)
+-- 滾輪動作：依 wf_wheel 設定比對 modifier（按住越多鍵的優先）；都不符 → nil（一般滾輪交給面板上下捲）
+-- wheel action by modifier match (most modifiers wins); no match → nil so a plain wheel scrolls the panel vertically.
+function FUNC.wf_wheel_action()
+  local hs = ImGui.IsKeyDown(ctx, ImGui.Mod_Shift())
+  local hc = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl())
+  local ha = ImGui.IsKeyDown(ctx, ImGui.Mod_Alt())
+  local action, best_n, do_rev = nil, -1, false
+  for _, wd in ipairs(WF_WHEEL_DEFS) do
+    local w = wf_wheel and wf_wheel[wd.id]
+    -- checkbox=true代表「必須按住」，false代表「不在意」-- true=required, false=don't care
+    if w and not (w.shift and not hs) and not (w.ctrl and not hc) and not (w.alt and not ha) then
+      local n = (w.shift and 1 or 0) + (w.ctrl and 1 or 0) + (w.alt and 1 or 0)
+      if n > best_n then best_n = n; action = wd.id; do_rev = w.rev end
+    end
+  end
+  return action, do_rev
+end
+
+local WF_ECO_FULL_ZOOM = 4  -- Eco 放大到這倍數以上改畫全解析度 -- Eco switches to full resolution at this zoom
+function FUNC.wf_step(zoom)
+  if prefs.wf_res == 1 or (zoom or 1) >= WF_ECO_FULL_ZOOM then return 1 end
+  return math.max(2, FUNC.sz(3))
+end
+function FUNC.wf_bar(dl, x, y1, y2, mid_y, col, step)
+  if step == 1 then
+    if math.abs(y2 - y1) < 1 then ImGui.DrawList_AddLine(dl, x, mid_y, x, mid_y + 1, col, 1)
+    else ImGui.DrawList_AddLine(dl, x, y1, x, y2, col, 1) end
+  else
+    if y2 - y1 < 1 then y1, y2 = mid_y, mid_y + 1 end
+    ImGui.DrawList_AddRectFilled(dl, x, y1, x + step - 1, y2, col)
+  end
+end
+
 ---------------------------------------------------------------------
 -- BUILD / CACHE PEAK DATA FOR A CUE -- 建立峰值快取
 ---------------------------------------------------------------------
-function FUNC.wf_build_cache(c, width)
+-- cue 的 item 資訊＋hash（不含寬度）；item 被切割/移動/刪除 → hash 變 → 快取重建
+-- cue item info + hash (width excluded); split/move/delete changes the hash
+local function wf_meta(c)
   if not c or c.type ~= "PLAY" then return nil end
   local tr = FUNC.get_tr(c.track_idx)
   if not tr then return nil end
   local items = FUNC.get_items(c.track_idx)
   if #items == 0 then return nil end
-
-  -- Get first item's source for peaks
   local item = reaper.GetTrackMediaItem(tr, 0)
-  if not item then return nil end
-  local take = reaper.GetActiveTake(item)
-  if not take then return nil end
-  local src = reaper.GetMediaItemTake_Source(take)
+  local take = item and reaper.GetActiveTake(item)
+  local src = take and reaper.GetMediaItemTake_Source(take)
   if not src then return nil end
-
   local base = items[1].pos
   local last_end = 0
   for _, it in ipairs(items) do last_end = math.max(last_end, it.pos + it.len) end
-  local total_dur = last_end - base
-  if total_dur <= 0 then return nil end
-
-  -- Source sample rate
+  local dur = last_end - base
+  if dur <= 0 then return nil end
   local sr = reaper.GetMediaSourceSampleRate(src)
   if sr == 0 then sr = 44100 end
-
-  -- Check cache validity
-  local cid = c.id
-  local cache = wf_cache[cid]
-  -- hash含item數量/位置/長度/take_offs，item被切割/移動/刪除後cache自動失效重建 -- include full item info in hash for realtime cache invalidation
   local item_str = tostring(#items) .. ";"
   for _, it in ipairs(items) do item_str = item_str .. string.format("%.6f:%.6f:%.6f,", it.pos, it.len, it.take_offs or 0) end
-  local src_hash = tostring(src) .. "|" .. tostring(total_dur) .. "|" .. tostring(width) .. "|" .. item_str
-  if cache and cache.src_hash == src_hash then return cache end
+  return {tr = tr, items = items, base = base, dur = dur, sr = sr,
+          hash = tostring(src) .. "|" .. tostring(dur) .. "|" .. item_str}
+end
 
-  -- Build peaks for entire duration at given pixel width
-  -- 對每個 item 取 peaks 然後合併
-  local all_peaks = {}
-  for i = 1, width do all_peaks[i] = {0, 0} end
-
-  for _, it in ipairs(items) do
-    local it_start = it.pos - base
-    local it_end = it_start + it.len
-    local it_take = nil
-    -- Get this item's take/source
-    local ritem = nil
-    local n_items = reaper.GetTrackNumMediaItems(tr)
+-- 抓 cue 時間 [t0,t1] 的 n 個 peaks（多個 item 合併）-- n peaks for cue time [t0,t1], items merged
+local function wf_fetch(m, t0, t1, n)
+  local out = {}
+  for i = 1, n do out[i] = {0, 0} end
+  local span = t1 - t0
+  if span <= 0 then return out end
+  local n_items = reaper.GetTrackNumMediaItems(m.tr)
+  for _, it in ipairs(m.items) do
+    local it_start = it.pos - m.base
+    local a, b = math.max(t0, it_start), math.min(t1, it_start + it.len)
+    if b <= a then goto next_item end
+    local ritem
     for ni = 0, n_items - 1 do
-      local ri = reaper.GetTrackMediaItem(tr, ni)
-      local rpos = reaper.GetMediaItemInfo_Value(ri, "D_POSITION")
-      if math.abs(rpos - it.pos) < 0.001 then ritem = ri; break end
+      local ri = reaper.GetTrackMediaItem(m.tr, ni)
+      if math.abs(reaper.GetMediaItemInfo_Value(ri, "D_POSITION") - it.pos) < 0.001 then ritem = ri; break end
     end
-    if not ritem then goto next_item end
-    it_take = reaper.GetActiveTake(ritem)
-    if not it_take then goto next_item end
-    local it_src = reaper.GetMediaItemTake_Source(it_take)
-    if not it_src then goto next_item end
-
-    -- Which pixel range does this item span?
-    local px_start = math.max(1, math.floor(it_start / total_dur * width) + 1)
-    local px_end = math.min(width, math.ceil(it_end / total_dur * width))
-    local px_count = px_end - px_start + 1
-    if px_count < 1 then goto next_item end
-
-    -- 用take_offs作為起始位置，讓剪裁/分割的item顯示正確的波形 -- use take offset for trimmed/split items
-    local t_offs = it.take_offs or 0
-    local item_peaks = FUNC.wf_get_peaks(it_src, sr, t_offs, t_offs + it.len, px_count)
-    for pi = 1, px_count do
-      local idx = px_start + pi - 1
-      if idx >= 1 and idx <= width and item_peaks[pi] then
-        local mn = item_peaks[pi][1]
-        local mx = item_peaks[pi][2]
-        if mn < all_peaks[idx][1] then all_peaks[idx][1] = mn end
-        if mx > all_peaks[idx][2] then all_peaks[idx][2] = mx end
+    local take = ritem and reaper.GetActiveTake(ritem)
+    local src = take and reaper.GetMediaItemTake_Source(take)
+    if not src then goto next_item end
+    do
+      local px_s = math.max(1, math.floor((a - t0) / span * n) + 1)
+      local px_e = math.min(n, math.ceil((b - t0) / span * n))
+      local cnt = px_e - px_s + 1
+      if cnt >= 1 then
+        -- 用take_offs作為起始位置，讓剪裁/分割的item顯示正確的波形 -- use take offset for trimmed/split items
+        local so = (it.take_offs or 0) + (a - it_start)
+        local ip = FUNC.wf_get_peaks(src, m.sr, so, so + (b - a), cnt)
+        for pi = 1, cnt do
+          local o, p = out[px_s + pi - 1], ip[pi]
+          if o and p then
+            if p[1] < o[1] then o[1] = p[1] end
+            if p[2] > o[2] then o[2] = p[2] end
+          end
+        end
       end
     end
     ::next_item::
   end
+  return out
+end
 
-  -- 計算max peak用於normalize -- compute max peak for normalize
-  local max_pk = 0
-  for _, pk in ipairs(all_peaks) do
-    if pk[2] > max_pk then max_pk = pk[2] end
-    if -pk[1] > max_pk then max_pk = -pk[1] end
+local function peak_max(peaks)
+  local mx = 0
+  for _, pk in ipairs(peaks) do mx = math.max(mx, pk[2], -pk[1]) end
+  return mx
+end
+
+-- 整首總覽 peaks（width 個）；同 cue 另存一個「視窗」快取給放大用（見 wf_peaks）
+-- whole-file overview at `width` peaks; a zoom window is cached alongside (see wf_peaks)
+function FUNC.wf_build_cache(c, width)
+  local m = wf_meta(c)
+  if not m then return nil end
+  local cache = wf_cache[c.id]
+  if not cache or cache.src_hash ~= m.hash then
+    cache = {dur = m.dur, srate = m.sr, n_ch = 1, src_hash = m.hash}
+    wf_cache[c.id] = cache
   end
-  cache = {peaks = all_peaks, dur = total_dur, srate = sr, n_ch = 1, src_hash = src_hash, width = width, max_peak = max_pk}
-  wf_cache[cid] = cache
+  cache.meta = m
+  if cache.width ~= width then
+    cache.peaks = wf_fetch(m, 0, m.dur, width)
+    cache.width = width
+    cache.max_peak = peak_max(cache.peaks)
+  end
   return cache
+end
+
+-- 取樣器：回傳 {dur, max_peak, get(t)→{min,max}}
+-- 放大時只抓「畫面內」，下一幀再補「左右各一個畫面」；捲到快出界才重抓（可見範圍已在裡面，不會看到粗的）
+-- 視窗外（例如縮放動畫中）退回總覽
+-- sampler: when zoomed, fetch only the visible span first, then ±1 screen next frame;
+-- refetch when scrolling nears the edge (visible part is already covered). Outside the window → overview.
+-- v0/v1 = 畫面左右緣對應的 cue 時間；res = 目標縮放下每秒幾個 peak；ov_w = 總覽 peaks 數
+local WF_MARGIN_SCREENS = 1
+function FUNC.wf_peaks(c, v0, v1, res, ov_w)
+  local ov = FUNC.wf_build_cache(c, ov_w)
+  if not ov then return nil end
+  local dur = ov.dur
+  local function pick(p, n, t0, span, t)
+    local i = math.floor((t - t0) / span * n) + 1
+    return p[math.max(1, math.min(n, i))]
+  end
+  local function from_ov(t) return pick(ov.peaks, ov.width, 0, dur, t) end
+  local smp = {dur = dur, max_peak = ov.max_peak, get = from_ov}
+  if v1 < v0 then v0, v1 = v1, v0 end
+  local a, b = math.max(0, v0), math.min(dur, v1)
+  if res * dur <= ov_w * 1.01 or b <= a then return smp end  -- 沒放大：總覽就是全解析度 -- not zoomed: overview is full res
+
+  local screen = v1 - v0
+  local margin = screen * WF_MARGIN_SCREENS
+  local max_n = ov_w * (2 * WF_MARGIN_SCREENS + 2)  -- ponytail: 視窗上限 ≈4 個畫面，縮放動畫中太寬的部分先用總覽
+  local w = ov.win
+  local need = nil  -- nil=不用重抓, "vis"=只抓畫面內, "full"=含左右
+  if not w or w.res ~= res then need = "vis"
+  elseif w.capped then
+    if (b - a) * res <= max_n then need = "vis" end  -- 動畫結束、可見範圍收窄了才重抓 -- refetch once it fits
+  elseif w.t0 > a or w.t1 < b then need = "vis"
+  elseif w.partial then need = "full"
+  elseif (w.t0 > 0 and a - w.t0 < margin * 0.5) or (w.t1 < dur and w.t1 - b < margin * 0.5) then need = "full"
+  end
+  if need then
+    local t0, t1 = a, b
+    if need == "full" then t0, t1 = math.max(0, a - margin), math.min(dur, b + margin) end
+    local capped = (t1 - t0) * res > max_n
+    if capped then
+      local cm, h = (a + b) / 2, max_n / res / 2
+      t0, t1 = math.max(0, cm - h), math.min(dur, cm + h)
+    end
+    local n = math.max(1, math.floor((t1 - t0) * res + 0.5))
+    w = {t0 = t0, t1 = t1, res = res, n = n, capped = capped, partial = (need == "vis") and not capped,
+         peaks = wf_fetch(ov.meta, t0, t1, n)}
+    ov.win = w
+  end
+  smp.get = function(t)
+    if t >= w.t0 and t < w.t1 then return pick(w.peaks, w.n, w.t0, w.t1 - w.t0, t) end
+    return from_ov(t)
+  end
+  return smp
 end
 
 ---------------------------------------------------------------------
@@ -145,6 +236,7 @@ end
 
 -- cue 刪除時回收 cache + view -- release cache + view on cue deletion
 function FUNC.wf_release(cue_id)
+  wf_gcache[cue_id] = nil
   wf_cache[cue_id] = nil
   wf_view[cue_id] = nil
 end
@@ -258,15 +350,43 @@ function FUNC.draw_group_waveform_ruler(gc, dl, ruler_y)
   draw_time_ruler(dl, r.x, ruler_y, r.w, r.view_start, r.view_dur, r.prefix)
 end
 
+-- 精緻版 trim 把手：窄膠囊（外端圓角）+ 中間一條細握把線；點擊範圍另由 FUNC.trim_hit 決定（比畫面大）
+-- refined trim tab: narrow pill (rounded outer end) + thin grip line; the hit area is FUNC.trim_hit (larger than drawn)
+function FUNC.draw_trim_tab(dl, x, y1, y2, col, top)
+  local w = FUNC.sz(6)
+  local x1 = math.floor(x - w / 2 + 0.5)
+  local inset = FUNC.sz(3)  -- 遠端縮短一點，不頂到外框 -- shorten the far end a bit
+  if top then y1 = y1 + inset else y2 = y2 - inset end
+  ImGui.DrawList_AddRectFilled(dl, x1, y1, x1 + w, y2, col, w / 2, top and ImGui.DrawFlags_RoundCornersTop() or ImGui.DrawFlags_RoundCornersBottom())
+  local gy1, gy2 = y1 + FUNC.sz(3), y2 - FUNC.sz(3)
+  if gy2 > gy1 then ImGui.DrawList_AddLine(dl, x1 + w / 2, gy1, x1 + w / 2, gy2, FUNC.rgba(0, 0, 0, 90), 1) end  -- 握把線 -- grip line
+end
+
+-- trim 把手判定：看起來 6px，抓得到的範圍左右各 14px、往波形內多 8px、往外多 4px（audio / group / MIDI 共用；hover 亮起＝抓得到）
+-- trim tab hit test: drawn 6px wide, grabbable ±14px sideways, 8px into the chart and 4px outward (shared; highlighted = grabbable)
+TRIM_HIT_X = 14
+-- no_inner：不往圖內延伸（釘底把手用，圖內是另一個視窗）-- no_inner: don't reach into the chart (pinned handle; the chart is another window)
+function FUNC.trim_hit(x, y1, y2, top, no_inner)
+  local mx, my = ImGui.GetMousePos(ctx)
+  local inn, out = no_inner and 0 or FUNC.sz(8), FUNC.sz(4)
+  return math.abs(mx - x) <= FUNC.sz(TRIM_HIT_X) and my >= y1 - (top and out or inn) and my <= y2 + (top and inn or out)
+end
+
+-- 播放頭：白線＋頂端小三角（audio / MIDI 共用）-- playhead: line + top marker, shared by audio / MIDI
+function FUNC.draw_playhead(dl, x, y1, y2)
+  local col = FUNC.dim_c(C.playhead)
+  ImGui.DrawList_AddLine(dl, x, y1, x, y2, col, 1.5)
+  ImGui.DrawList_AddTriangleFilled(dl, x - FUNC.sz(4), y1, x + FUNC.sz(4), y1, x, y1 + FUNC.sz(6), col)
+end
+
 -- 外部呼叫：在指定 Y 繪製 + 互動 sticky end handle -- sticky end handle draw + hit-test
 function FUNC.draw_group_waveform_end_handle(gc, dl, handle_y)
   local h = gc and gc._gw_end_handle
   if not h or not h.e_vis then return end
-  local e_x1, e_x2 = h.trim_e_x - h.tab_w / 2, h.trim_e_x + h.tab_w / 2
   local e_y1, e_y2 = handle_y, handle_y + h.tab_h
-  local hov_e = ImGui.IsMouseHoveringRect(ctx, e_x1 - 2, e_y1, e_x2 + 2, e_y2)
+  local hov_e = FUNC.trim_hit(h.trim_e_x, e_y1, e_y2, false, true)
   local hcol = (hov_e or wf_handle.dragging == "end") and h.handle_hover_col or h.handle_col
-  ImGui.DrawList_AddRectFilled(dl, e_x1, e_y1, e_x2, e_y2, hcol, 2)
+  FUNC.draw_trim_tab(dl, h.trim_e_x, e_y1, e_y2, hcol, false)
   -- hit-test：拖曳中或其他互動進行中時不啟動 -- skip hit-test during active interactions
   if hov_e and not wf_handle.dragging and not env_drag.active and not env_drag.marquee and not env_drag.pending then
     if ImGui.IsMouseDoubleClicked(ctx, ImGui.MouseButton_Left()) then
@@ -620,7 +740,9 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
 
   -- Build/get cache（用zoom_target建cache，只在滾輪事件時重建，動畫中不重建）-- build at target zoom; only rebuilds on wheel events, not during lerp
   local cache_zoom = view.zoom_target or view.zoom
-  local cache = FUNC.wf_build_cache(c, math.floor(cw * cache_zoom))
+  local wstep = FUNC.wf_step(cache_zoom)
+  local ov_w = math.max(1, math.floor(cw / wstep))
+  local cache = FUNC.wf_build_cache(c, ov_w)
   if not cache or not cache.peaks or #cache.peaks == 0 then
     local ntxt = "No waveform data"
     -- 參考"Same Volume, No Fade"風格：大字粗體高不透明 -- match "Same Volume" style: big bold opaque
@@ -632,8 +754,6 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
   end
 
   local total_dur = cache.dur
-  local peaks = cache.peaks
-  local n_peaks = #peaks
 
   -- Trim values（用GROUP有效trim）-- use GROUP-effective trim
   local ts = eff_ts_gp
@@ -684,12 +804,10 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
     playhead_t = play_ts + (reaper.time_precise() - c.play_t0) * cue_rate  -- 乘以rate：rate>1時source走更快 -- multiply by rate for correct source position
   end
 
-  for px = 0, cw - 1 do
+  local smp = FUNC.wf_peaks(c, view_start, view_end, ov_w * cache_zoom / total_dur, ov_w) or {get = function() end}
+  for px = 0, cw - 1, wstep do
     local t = view_start + (px / cw) * view_dur
-    local pi = math.floor(t / total_dur * n_peaks) + 1
-    if pi < 1 then pi = 1 end
-    if pi > n_peaks then pi = n_peaks end
-    local pk = peaks[pi]
+    local pk = smp.get(t)
     if pk then
       local mn = pk[1] * v_scale
       local mx = pk[2] * v_scale
@@ -705,11 +823,7 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
       else
         col = in_trim and FUNC.dim_c(wf_col) or FUNC.dim_c(wf_dim)
       end
-      if math.abs(y2 - y1) < 1 then
-        ImGui.DrawList_AddLine(dl, cx + px, mid_y, cx + px, mid_y + 1, col, 1)
-      else
-        ImGui.DrawList_AddLine(dl, cx + px, y1, cx + px, y2, col, 1)
-      end
+      FUNC.wf_bar(dl, cx + px, y1, y2, mid_y, col, wstep)
     end
   end
 
@@ -722,28 +836,27 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
 
   -- Dim overlay for out-of-trim -- trim外暗化
   if trim_s_x > cx then
-    ImGui.DrawList_AddRectFilled(dl, cx, wy, math.min(trim_s_x, cx + cw), wy + wh, FUNC.rgba(0, 0, 0, 100))
+    ImGui.DrawList_AddRectFilled(dl, cx, wy, math.min(trim_s_x, cx + cw), wy + wh, FUNC.dim_c(C.trim_shade))
   end
   if trim_e_x < cx + cw then
-    ImGui.DrawList_AddRectFilled(dl, math.max(trim_e_x, cx), wy, cx + cw, wy + wh, FUNC.rgba(0, 0, 0, 100))
+    ImGui.DrawList_AddRectFilled(dl, math.max(trim_e_x, cx), wy, cx + cw, wy + wh, FUNC.dim_c(C.trim_shade))
   end
 
   -- Handle styling -- 把手樣式
   local tab_w = FUNC.sz(12)
   local tab_h = tab_h_val  -- 用上面統一的高度
   local handle_col = FUNC.dim_c(C.trim)
-  local handle_hover_col = FUNC.dim_c(FUNC.rgba(255, 200, 100))
-  local guide_col = FUNC.dim_c(FUNC.rgba(wr, wg, wb, 80))
+  local handle_hover_col = FUNC.dim_c(C.trim_h)
+  local guide_col = FUNC.dim_c(C.trim_guide)  -- 導引線用把手色，跟把手連成一體 -- guide in handle color
 
   -- Start handle: 突出到waveform上方 -- 起點把手(上方突出到waveform外)
   local s_vis = trim_s_x >= cx - tab_w and trim_s_x <= cx + cw + tab_w
   if s_vis then
-    local s_x1, s_x2 = trim_s_x - tab_w / 2, trim_s_x + tab_w / 2
     local s_y1 = wy - tab_h  -- tab 完全在 waveform 上方
     local s_y2 = wy          -- tab 底部齊 waveform 頂部
-    local hov_s = ImGui.IsMouseHoveringRect(ctx, s_x1 - 2, s_y1, s_x2 + 2, s_y2)
+    local hov_s = FUNC.trim_hit(trim_s_x, s_y1, s_y2, true)
     local hcol = (hov_s or wf_handle.dragging == "start") and handle_hover_col or handle_col
-    ImGui.DrawList_AddRectFilled(dl, s_x1, s_y1, s_x2, s_y2, hcol, 2)
+    FUNC.draw_trim_tab(dl, trim_s_x, s_y1, s_y2, hcol, true)
     -- guide line 從 tab 底部到 waveform 底部
     ImGui.DrawList_AddLine(dl, trim_s_x, wy, trim_s_x, wy + wh, guide_col, 1)
     -- handle timecode 暫時隱藏（改用底部ruler）-- handle timecode hidden (using bottom ruler instead)
@@ -752,12 +865,11 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
   -- End handle: 突出到waveform下方 -- 終點把手(下方突出到waveform外)
   local e_vis = trim_e_x >= cx - tab_w and trim_e_x <= cx + cw + tab_w
   if e_vis then
-    local e_x1, e_x2 = trim_e_x - tab_w / 2, trim_e_x + tab_w / 2
     local e_y1 = wy + wh      -- tab 頂部齊 waveform 底部
     local e_y2 = wy + wh + tab_h  -- tab 完全在 waveform 下方
-    local hov_e = ImGui.IsMouseHoveringRect(ctx, e_x1 - 2, e_y1, e_x2 + 2, e_y2)
+    local hov_e = FUNC.trim_hit(trim_e_x, e_y1, e_y2, false)
     local hcol = (hov_e or wf_handle.dragging == "end") and handle_hover_col or handle_col
-    ImGui.DrawList_AddRectFilled(dl, e_x1, e_y1, e_x2, e_y2, hcol, 2)
+    FUNC.draw_trim_tab(dl, trim_e_x, e_y1, e_y2, hcol, false)
     -- guide line 從 waveform 頂部到 tab 頂部
     ImGui.DrawList_AddLine(dl, trim_e_x, wy, trim_e_x, wy + wh, guide_col, 1)
     -- handle timecode 暫時隱藏（改用底部ruler）-- handle timecode hidden (using bottom ruler instead)
@@ -784,8 +896,7 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
     local ph_t = (c.play_offset or ts) + elapsed * cue_rate2  -- 乘以rate+用播放時的trim_start -- multiply by rate, use play-time trim_start
     local ph_x = cx + ((ph_t - view_start) / view_dur) * cw
     if ph_x >= cx and ph_x <= cx + cw then
-      ImGui.DrawList_AddLine(dl, ph_x, wy, ph_x, wy + wh, FUNC.rgba(255,255,255,180), 1.5)
-      ImGui.DrawList_AddTriangleFilled(dl, ph_x - 4, wy, ph_x + 4, wy, ph_x, wy + 6, FUNC.rgba(255,255,255,200))
+      FUNC.draw_playhead(dl, ph_x, wy, wy + wh)
     end
   end
 
@@ -799,6 +910,8 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
   -- === INTERACTION === -- 互動處理
   local mx, my = ImGui.GetMousePos(ctx)
   local in_area = mx >= cx and mx <= cx + cw and my >= cy and my <= cy + ch
+  -- 把手貼在最左／最右時，圖外那一半也要抓得到（旁邊有按鈕時讓給按鈕）-- edge handles stay grabbable from just outside (real widgets win)
+  local near_edge = not in_area and my >= cy and my <= cy + ch and mx >= cx - FUNC.sz(TRIM_HIT_X) and mx <= cx + cw + FUNC.sz(TRIM_HIT_X) and not ImGui.IsAnyItemHovered(ctx)
   local skip_input = false  -- A4: drag/pan 中略過後續 input 但保留繪製 -- skip input, keep drawing during drag/pan
 
   -- Handle dragging (active) -- 拖曳中
@@ -868,10 +981,10 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
   end
 
   -- Double-click reset / single-click drag -- 雙擊重置/單擊拖曳
-  if not skip_input and in_area then
+  if not skip_input and (in_area or near_edge) then
     -- hover 判定配合新的突出 tab 位置 -- handle hover區域對齊突出tab
-    local hov_s = s_vis and math.abs(mx - trim_s_x) <= tab_w and my >= wy - tab_h and my <= wy + FUNC.sz(4)
-    local hov_e = e_vis and math.abs(mx - trim_e_x) <= tab_w and my >= wy + wh - FUNC.sz(4) and my <= wy + wh + tab_h
+    local hov_s = s_vis and FUNC.trim_hit(trim_s_x, wy - tab_h, wy, true)
+    local hov_e = e_vis and FUNC.trim_hit(trim_e_x, wy + wh, wy + wh + tab_h, false)
     local hov_g = mx >= gain_x - 2 and mx <= gain_x + gain_handle_w + 2 and math.abs(my - gain_y) <= gain_handle_h  -- handle在矩形內右側 -- handle inside right edge
 
     if ImGui.IsMouseDoubleClicked(ctx, ImGui.MouseButton_Left()) then
@@ -890,7 +1003,7 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
       if hov_s then wf_handle.dragging = "start"; FUNC.push_undo()
       elseif hov_e then wf_handle.dragging = "end"; FUNC.push_undo()
       elseif hov_g then wf_handle.dragging = "gain"  -- v_zoom不需undo
-      elseif not has_active_env then
+      elseif in_area and not has_active_env then
         -- 空白區域：開始選取範圍 -- empty area: start range selection
         local click_t = view_start + ((mx - cx) / cw) * view_dur
         FUNC.wf_sel_stop()  -- 停止之前的preview -- stop previous preview
@@ -943,40 +1056,20 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
     local wheel_v, wheel_h = ImGui.GetMouseWheel(ctx)
     local wheel = wheel_v ~= 0 and wheel_v or wheel_h  -- Shift+wheel→horizontal in ImGui
     if wheel ~= 0 then
+      local action, do_rev = FUNC.wf_wheel_action()
+      if not action then goto wheel_done end  -- 一般滾輪：不吃，交給面板上下捲 -- plain wheel: leave it for vertical panel scroll
       FUNC.wheel_taken = true  -- edit 面板就不要再水平捲動 -- edit panel won't also h-scroll
-      local hs = ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) and true or false
-      local hc = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl()) and true or false
-      local ha = ImGui.IsKeyDown(ctx, ImGui.Mod_Alt()) and true or false
-      local action, best_n, do_rev = "scroll", -1, false  -- fallback=scroll
-      if wf_wheel then
-        for _, wd in ipairs(WF_WHEEL_DEFS) do
-          local w = wf_wheel[wd.id]
-          if w then
-            -- checkbox=true代表「必須按住」，false代表「不在意」-- true=required, false=don't care
-            local ok = true
-            if w.shift and not hs then ok = false end
-            if w.ctrl and not hc then ok = false end
-            if w.alt and not ha then ok = false end
-            if ok then
-              local n = (w.shift and 1 or 0) + (w.ctrl and 1 or 0) + (w.alt and 1 or 0)
-              if n > best_n then best_n = n; action = wd.id; do_rev = w.rev end
-            end
-          end
-        end
-      end
-      if do_rev then wheel = -wheel end
+      wheel = FUNC.wheel_amt(do_rev and -wheel or wheel)
       if action == "vzoom" then
         local vzt = view.vz_target or view.v_zoom
-        if wheel > 0 then view.vz_target = math.min(vzt * 1.2, 12)
-        else view.vz_target = math.max(vzt / 1.2, 0.1) end
+        view.vz_target = FUNC.clamp(vzt * 1.2 ^ wheel, 0.1, 12)  -- 依滾動量縮放，不是每個事件固定跳一級 -- scaled by wheel amount, not a fixed step per event
       elseif action == "hzoom" then
         -- 用當前渲染值計算游標下方的時間（而非target值，避免動畫中不同步導致漂移）
         -- use current rendered values for mouse_t (not targets, which desync during animation)
         local mouse_t = view.pos + ((mx - cx) / cw) * (total_dur / view.zoom)
         local frac = (mx - cx) / cw
         local zt = view.zoom_target or view.zoom
-        if wheel > 0 then view.zoom_target = math.min(zt * 1.25, 200)
-        else view.zoom_target = math.max(zt / 1.25, 1) end
+        view.zoom_target = FUNC.clamp(zt * 1.25 ^ wheel, 1, 200)
         -- 設定anchor讓get_view從zoom推導pos -- set anchor so get_view derives pos from zoom
         view.anchor_t = mouse_t
         view.anchor_frac = frac
@@ -987,6 +1080,7 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
         view.pos_target = FUNC.clamp((view.pos_target or view.pos) + scroll_amt, 0, math.max(0, total_dur - view_dur))
       end
     end
+    ::wheel_done::
   end
 
   -- === GUIDE LINE + RANGE SELECTION === -- 指引線+選取範圍
@@ -1341,37 +1435,49 @@ function FUNC.wf_build_group_peaks(gc, width, _visited)
   if #lane_info.lanes == 0 or lane_info.dur <= 0 then return nil end
   local total_dur = lane_info.dur  -- 含視覺 prefix -- includes visual prefix
   local gprefix = lane_info.prefix or 0
-  -- 初始化 merged peaks -- init merged peaks
-  local merged = {}
-  for i = 1, width do merged[i] = {0, 0} end
-
+  -- 先收集各 entry 的來源 peaks，組成簽章；簽章沒變就直接回傳上次合併結果（不再每幀重算）
+  -- gather sources first and build a signature; unchanged → return last merge (no per-frame rebuild)
+  local srcs, sig = {}, {tostring(width), tostring(total_dur)}
   for _, lane in ipairs(lane_info.lanes) do
     for _, entry in ipairs(lane.entries) do
       local c = entry.cue
-      -- 虛擬座標 = gprefix + lane positive -- virtual coord
       local audio_start = gprefix + entry.offset + entry.pre
       local eff_dur = entry.eff_dur
-      if eff_dur <= 0 then goto skip_grp_pk end
-      -- 取得此entry的peaks -- get peaks for this entry
-      local ep, ep_dur
-      if c.type == "PLAY" then
-        local cache = FUNC.wf_build_cache(c, width)
-        if cache then ep = cache.peaks; ep_dur = cache.dur end
-      elseif c.type == "GROUP" then
-        local gp = FUNC.wf_build_group_peaks(c, width, visited)  -- 遞迴+visited防護 -- recursive with visited guard
-        if gp then ep = gp.peaks; ep_dur = gp.dur end
+      if eff_dur <= 0 then goto skip_src end
+      do
+        local ep, ep_dur
+        if c.type == "PLAY" then
+          local cache = FUNC.wf_build_cache(c, width)
+          if cache then ep = cache.peaks; ep_dur = cache.dur end
+        elseif c.type == "GROUP" then
+          local gp = FUNC.wf_build_group_peaks(c, width, visited)  -- 遞迴+visited防護 -- recursive with visited guard
+          if gp then ep = gp.peaks; ep_dur = gp.dur end
+        end
+        if not ep or not ep_dur or ep_dur <= 0 then goto skip_src end
+        local ts, te
+        if c.type == "PLAY" then
+          ts = c.trim_start or 0
+          te = (c.trim_end and c.trim_end > 0) and c.trim_end or ep_dur
+        else
+          ts = entry.trim_s or 0  -- 巢狀 group：ts = sub.prefix（跳過負時段）-- nested: ts skips the prefix region
+          te = ep_dur
+        end
+        srcs[#srcs + 1] = {ep = ep, ep_dur = ep_dur, ts = ts, te = te, audio_start = audio_start, eff_dur = eff_dur}
+        sig[#sig + 1] = string.format("%s:%.6f:%.6f:%.6f:%.6f", tostring(ep), audio_start, eff_dur, ts, te)
       end
-      if not ep or not ep_dur or ep_dur <= 0 then goto skip_grp_pk end
+      ::skip_src::
+    end
+  end
+  sig = table.concat(sig, "|")
+  local gcache = wf_gcache[gc.id]
+  if gcache and gcache.sig == sig then return gcache end
+
+  local merged = {}
+  for i = 1, width do merged[i] = {0, 0} end
+  for _, sc in ipairs(srcs) do
+    local ep, ep_dur, ts, te, audio_start, eff_dur = sc.ep, sc.ep_dur, sc.ts, sc.te, sc.audio_start, sc.eff_dur
+    do
       local n_src = #ep
-      local ts, te
-      if c.type == "PLAY" then
-        ts = c.trim_start or 0
-        te = (c.trim_end and c.trim_end > 0) and c.trim_end or ep_dur
-      else
-        -- 巢狀 group：ts = sub.prefix（跳過負時段）-- nested: ts skips the prefix region
-        ts = entry.trim_s or 0
-        te = ep_dur
-      end
       -- 映射到 merged 的 pixel 範圍 -- map to pixel range in merged
       local px_s = math.max(1, math.floor(audio_start / total_dur * width) + 1)
       local px_e = math.min(width, math.ceil((audio_start + eff_dur) / total_dur * width))
@@ -1386,7 +1492,6 @@ function FUNC.wf_build_group_peaks(gc, width, _visited)
           if pk[2] > merged[px][2] then merged[px][2] = pk[2] end
         end
       end
-      ::skip_grp_pk::
     end
   end
   -- 計算max peak用於normalize -- compute max peak for normalize
@@ -1395,7 +1500,9 @@ function FUNC.wf_build_group_peaks(gc, width, _visited)
     if pk[2] > max_pk then max_pk = pk[2] end
     if -pk[1] > max_pk then max_pk = -pk[1] end
   end
-  return {peaks = merged, dur = total_dur, max_peak = max_pk}
+  gcache = {peaks = merged, dur = total_dur, max_peak = max_pk, sig = sig}
+  wf_gcache[gc.id] = gcache
+  return gcache
 end
 
 ---------------------------------------------------------------------
@@ -1683,17 +1790,26 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
 
         if px_e > px_s then
           -- 取得peaks：PLAY用wf_build_cache，GROUP用wf_build_group_peaks -- get peaks
-          local peaks, n_peaks, src_dur
-          local cache_w = math.max(10, math.floor(cw * (view.zoom_target or view.zoom)))  -- 用zoom_target建cache，動畫中不重建 -- build at target zoom, stable during lerp
+          local zt = view.zoom_target or view.zoom  -- 用目標縮放取樣，動畫中不重建 -- sample at target zoom, stable during lerp
+          local wstep = FUNC.wf_step(zt)
+          local ov_w = math.max(10, math.floor(cw / wstep))
+          local smp, src_dur
           if c.type == "PLAY" then
-            local cache = FUNC.wf_build_cache(c, cache_w)
-            if cache and cache.peaks then peaks = cache.peaks; n_peaks = #cache.peaks; src_dur = cache.dur end
+            local cache = FUNC.wf_build_cache(c, ov_w)
+            if cache then src_dur = cache.dur end
           else
-            local gp = FUNC.wf_build_group_peaks(c, cache_w, {[gc.id]=true})  -- 傳入parent防循環 -- pass parent to prevent cycle
-            if gp and gp.peaks then peaks = gp.peaks; n_peaks = #gp.peaks; src_dur = gp.dur end
+            -- 巢狀 group 仍用整段合併（已快取）；ponytail: 寬度上限 16384，放超大時巢狀 group 會稍粗
+            -- nested groups keep the whole-span merge (cached); capped at 16384 peaks
+            local gw = math.min(16384, math.max(10, math.floor(cw * zt / wstep)))
+            local gp = FUNC.wf_build_group_peaks(c, gw, {[gc.id]=true})  -- 傳入parent防循環 -- pass parent to prevent cycle
+            if gp and gp.peaks and #gp.peaks > 0 then
+              local gpk, gn, gd = gp.peaks, #gp.peaks, gp.dur
+              src_dur = gd
+              smp = {max_peak = gp.max_peak, get = function(t) return gpk[math.max(1, math.min(gn, math.floor(t / gd * gn) + 1))] end}
+            end
           end
 
-          if peaks and n_peaks > 0 and src_dur > 0 then
+          if src_dur and src_dur > 0 then
             local ts, te
             if c.type == "PLAY" then
               ts = c.trim_start or 0
@@ -1702,25 +1818,24 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
               ts = entry.trim_s or 0
               te = src_dur
             end
+            if c.type == "PLAY" then
+              -- 畫面左右緣換算成此 cue 的時間，只抓看得到的範圍 -- screen edges in this cue's time; fetch only what's visible
+              local k = (te - ts) / entry.eff_dur
+              local function to_cue(tg) return ts + (tg - audio_start) * k end
+              smp = FUNC.wf_peaks(c, to_cue(view_start), to_cue(view_end), ov_w * zt / total_dur * k, ov_w)
+            end
+            if not smp then smp = {max_peak = 0, get = function() end} end
             local child_gain = FUNC.db2lin(c.volume or 0)
             local child_norm = 1
             if prefs.wf_normalize == 1 then
-              -- 取child的max_peak -- get child max_peak from cache
-              local child_mp = 0
-              if c.type == "PLAY" then
-                local cc = FUNC.wf_build_cache(c, cache_w)
-                if cc and cc.max_peak then child_mp = cc.max_peak end
-              else
-                local gp = FUNC.wf_build_group_peaks(c, cache_w, {[gc.id]=true})  -- 傳入parent防循環 -- pass parent to prevent cycle
-                if gp and gp.max_peak then child_mp = gp.max_peak end
-              end
+              local child_mp = smp.max_peak or 0  -- 總覽的 max（不隨縮放變）-- overview max, zoom-independent
               if child_mp > 0 and half_h > 2 then
                 child_norm = (half_h - 2) / (child_mp * child_gain * half_h)  -- peak距離頂部2px -- 2px margin from top
               end
             end
             local v_scale = view.v_zoom * child_gain * child_norm
 
-            for px = px_s, px_e - 1 do
+            for px = px_s + (-px_s) % wstep, px_e - 1, wstep do  -- 對齊 step 格線，各 lane 條對齊 -- snap to step grid so lanes line up
               -- 直接從pixel算GROUP timeline時間（修正clamp後映射錯誤）-- direct time calc fixes clamped pixel mapping
               local t_group = view_start + (px / cw) * view_dur
               local t_in_cue, in_lead
@@ -1737,9 +1852,7 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
               local in_trim = (not in_lead) and (t_group >= gts_v and t_group <= gte_v)
               -- 播放過的部分變灰色 -- grey for played portion
               local is_played = child_ph_group and in_trim and t_group < child_ph_group
-              local pi = math.floor(t_in_cue / src_dur * n_peaks) + 1
-              pi = math.max(1, math.min(n_peaks, pi))
-              local pk = peaks[pi]
+              local pk = smp.get(t_in_cue)
               if pk then
                 local mn = pk[1] * v_scale
                 local mx_v = pk[2] * v_scale
@@ -1748,11 +1861,7 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
                 y1 = math.max(ly, math.min(ly + lh, y1))
                 y2 = math.max(ly, math.min(ly + lh, y2))
                 local col = is_played and wf_played or (in_trim and wf_col or wf_dim)
-                if math.abs(y2 - y1) < 1 then
-                  ImGui.DrawList_AddLine(dl, cx + px, mid_y, cx + px, mid_y + 1, col, 1)
-                else
-                  ImGui.DrawList_AddLine(dl, cx + px, y1, cx + px, y2, col, 1)
-                end
+                FUNC.wf_bar(dl, cx + px, y1, y2, mid_y, col, wstep)
               end
             end
           end
@@ -1776,14 +1885,9 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
           -- 播放頭白線（每行都畫）-- playhead white line per playing child
           if child_ph_group and child_ph_group >= view_start and child_ph_group <= view_end then
             local ph_px = cx + ((child_ph_group - view_start) / view_dur) * cw
-            ImGui.DrawList_AddLine(dl, ph_px, ly, ph_px, ly + lh, FUNC.rgba(255,255,255,220), 1.5)
-            -- 三角形只畫在最上方 -- triangle only at top of waveform area
-            if li == 1 then
-              local tri_sz = FUNC.sz(4)
-              ImGui.DrawList_AddTriangleFilled(dl,
-                ph_px - tri_sz, wy, ph_px + tri_sz, wy, ph_px, wy + tri_sz,
-                FUNC.rgba(255,255,255,220))
-            end
+            ImGui.DrawList_AddLine(dl, ph_px, ly, ph_px, ly + lh, FUNC.dim_c(C.playhead), 1.5)
+            -- 三角形只畫在最上方（同 FUNC.draw_playhead）-- top marker only once, same shape as draw_playhead
+            if li == 1 then FUNC.draw_playhead(dl, ph_px, wy, wy) end
           end
         end
 
@@ -1899,27 +2003,26 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
   local trim_s_x = cx + ((gts_v - view_start) / view_dur) * cw
   local trim_e_x = cx + ((gte_v - view_start) / view_dur) * cw
   if trim_s_x > cx then
-    ImGui.DrawList_AddRectFilled(dl, cx, wy, math.min(trim_s_x, cx + cw), wy + wh, FUNC.rgba(0,0,0,100))
+    ImGui.DrawList_AddRectFilled(dl, cx, wy, math.min(trim_s_x, cx + cw), wy + wh, FUNC.dim_c(C.trim_shade))
   end
   if trim_e_x < cx + cw then
-    ImGui.DrawList_AddRectFilled(dl, math.max(trim_e_x, cx), wy, cx + cw, wy + wh, FUNC.rgba(0,0,0,100))
+    ImGui.DrawList_AddRectFilled(dl, math.max(trim_e_x, cx), wy, cx + cw, wy + wh, FUNC.dim_c(C.trim_shade))
   end
 
   -- Trim handles -- trim 把手（跟 PLAY cue 相同風格）
   local tab_w = FUNC.sz(12)
   local tab_h = tab_h_val
   local handle_col = FUNC.dim_c(C.trim)
-  local handle_hover_col = FUNC.dim_c(FUNC.rgba(255, 200, 100))
-  local guide_col = FUNC.dim_c(FUNC.rgba(wr, wg, wb, 80))
+  local handle_hover_col = FUNC.dim_c(C.trim_h)
+  local guide_col = FUNC.dim_c(C.trim_guide)  -- 導引線用把手色，跟把手連成一體 -- guide in handle color
 
   -- Start handle（上方）-- start handle (above waveform)
   local s_vis = trim_s_x >= cx - tab_w and trim_s_x <= cx + cw + tab_w
   if s_vis then
-    local s_x1, s_x2 = trim_s_x - tab_w / 2, trim_s_x + tab_w / 2
     local s_y1, s_y2 = wy - tab_h, wy
-    local hov_s = ImGui.IsMouseHoveringRect(ctx, s_x1 - 2, s_y1, s_x2 + 2, s_y2)
+    local hov_s = FUNC.trim_hit(trim_s_x, s_y1, s_y2, true)
     local hcol = (hov_s or wf_handle.dragging == "start") and handle_hover_col or handle_col
-    ImGui.DrawList_AddRectFilled(dl, s_x1, s_y1, s_x2, s_y2, hcol, 2)
+    FUNC.draw_trim_tab(dl, trim_s_x, s_y1, s_y2, hcol, true)
     ImGui.DrawList_AddLine(dl, trim_s_x, wy, trim_s_x, wy + wh, guide_col, 1)
     -- handle timecode 暫時隱藏（改用底部ruler）-- handle timecode hidden (using bottom ruler instead)
   end
@@ -1930,11 +2033,10 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
     -- guide line 不論是否 skip 都畫（在 scroll 區內延伸）-- guide line always drawn inside scroll area
     ImGui.DrawList_AddLine(dl, trim_e_x, wy, trim_e_x, wy + wh, guide_col, 1)
     if not skip_ruler then
-      local e_x1, e_x2 = trim_e_x - tab_w / 2, trim_e_x + tab_w / 2
-      local e_y1, e_y2 = wy + wh, wy + wh + tab_h
-      local hov_e = ImGui.IsMouseHoveringRect(ctx, e_x1 - 2, e_y1, e_x2 + 2, e_y2)
+        local e_y1, e_y2 = wy + wh, wy + wh + tab_h
+      local hov_e = FUNC.trim_hit(trim_e_x, e_y1, e_y2, false)
       local hcol = (hov_e or wf_handle.dragging == "end") and handle_hover_col or handle_col
-      ImGui.DrawList_AddRectFilled(dl, e_x1, e_y1, e_x2, e_y2, hcol, 2)
+      FUNC.draw_trim_tab(dl, trim_e_x, e_y1, e_y2, hcol, false)
     end
   end
   -- 儲存 end handle 資訊供外部 sticky 繪製/hit-test -- store for external sticky draw + hit-test
@@ -1969,6 +2071,8 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
   -- === INTERACTION === -- 互動處理
   local mx, my = ImGui.GetMousePos(ctx)
   local in_area = mx >= cx and mx <= cx + cw and my >= cy and my <= cy + ch
+  -- 把手貼在最左／最右時，圖外那一半也要抓得到（旁邊有按鈕時讓給按鈕）-- edge handles stay grabbable from just outside (real widgets win)
+  local near_edge = not in_area and my >= cy and my <= cy + ch and mx >= cx - FUNC.sz(TRIM_HIT_X) and mx <= cx + cw + FUNC.sz(TRIM_HIT_X) and not ImGui.IsAnyItemHovered(ctx)
   local skip_input = false  -- A4: drag/pan 中略過後續 input 但保留繪製 -- skip input, keep drawing during drag/pan
 
   -- Handle dragging（活動中）-- handle drag active
@@ -1976,7 +2080,10 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
     if ImGui.IsMouseDown(ctx, ImGui.MouseButton_Left()) then
       local dx, dy = ImGui.GetMouseDelta(ctx)
       local mx_abs = ImGui.GetMousePos(ctx)
-      local mt = view_start + (mx_abs - cx) / cw * view_dur  -- 滑鼠絕對 x → 時間 -- absolute mouse x → time
+      -- 滑鼠 x → 虛擬時間 → 扣掉 gprefix 才是 trim 存的 lane 正座標（畫 handle 時是 gprefix + trim）
+      -- 根因：child 多 trim 後 gprefix > 0，原本沒扣，滑鼠和 handle 差一個 gprefix
+      -- mouse x → virtual time → minus gprefix = lane-positive coord that trim is stored in (handles draw at gprefix + trim)
+      local mt = view_start + (mx_abs - cx) / cw * view_dur - gprefix
       if wf_handle.dragging == "start" then
         local new_gts = FUNC.clamp(mt, 0, gte - 0.01)
         gc.trim_start = new_gts
@@ -2041,10 +2148,10 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
   end
 
   -- Handle click detection -- 點擊把手開始拖曳
-  if not skip_input and in_area then
-    local hov_s = s_vis and math.abs(mx - trim_s_x) <= tab_w and my >= wy - tab_h and my <= wy + FUNC.sz(4)
+  if not skip_input and (in_area or near_edge) then
+    local hov_s = s_vis and FUNC.trim_hit(trim_s_x, wy - tab_h, wy, true)
     -- skip_ruler 時 end handle 由外部 sticky 處理 hit-test -- skip_ruler: external sticky handles hit-test
-    local hov_e = (not skip_ruler) and e_vis and math.abs(mx - trim_e_x) <= tab_w and my >= wy + wh - FUNC.sz(4) and my <= wy + wh + tab_h
+    local hov_e = (not skip_ruler) and e_vis and FUNC.trim_hit(trim_e_x, wy + wh, wy + wh + tab_h, false)
     local hov_g = mx >= g_handle_x - 2 and mx <= g_handle_x + g_handle_w + 2 and math.abs(my - g_mid_y) <= g_handle_h  -- gain handle在矩形內右側 -- gain handle inside right edge
 
     if ImGui.IsMouseDoubleClicked(ctx, ImGui.MouseButton_Left()) then
@@ -2062,7 +2169,7 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
       if hov_s then wf_handle.dragging = "start"; FUNC.push_undo()
       elseif hov_e then wf_handle.dragging = "end"; FUNC.push_undo()
       elseif hov_g then wf_handle.dragging = "gain"  -- v_zoom不需undo -- no undo for v_zoom
-      elseif not has_active_env then
+      elseif in_area and not has_active_env then
         -- 空白區域：開始選取範圍（同PLAY）-- empty area: start range selection (same as PLAY)
         local click_t = view_start + ((mx - cx) / cw) * view_dur
         FUNC.wf_sel_stop()
@@ -2115,38 +2222,29 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
     local wheel_v, wheel_h = ImGui.GetMouseWheel(ctx)
     local wheel = wheel_v ~= 0 and wheel_v or wheel_h  -- Shift+wheel→horizontal
     if wheel ~= 0 then
-      local hs = ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) and true or false
-      local hc = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl()) and true or false
-      local ha = ImGui.IsKeyDown(ctx, ImGui.Mod_Alt()) and true or false
-      local action, best_n, do_rev = "scroll", -1, false
-      if wf_wheel then
-        for _, wd in ipairs(WF_WHEEL_DEFS) do
-          local w = wf_wheel[wd.id]
-          if w then
-            local ok = true
-            if w.shift and not hs then ok = false end
-            if w.ctrl and not hc then ok = false end
-            if w.alt and not ha then ok = false end
-            if ok then
-              local n = (w.shift and 1 or 0) + (w.ctrl and 1 or 0) + (w.alt and 1 or 0)
-              if n > best_n then best_n = n; action = wd.id; do_rev = w.rev end
-            end
-          end
+      local action, do_rev = FUNC.wf_wheel_action()
+      if not action then
+        -- 一般滾輪：lane 多到可捲時上下捲（##gw_scroll 關了內建滾輪，Shift 時才不會也上下捲）
+        -- plain wheel: scroll lanes vertically (built-in wheel scroll is off so Shift doesn't also scroll)
+        local max_y = ImGui.GetScrollMaxY(ctx)
+        if wheel_v ~= 0 and max_y > 0 then
+          FUNC.wheel_taken = true
+          FUNC.scroll_add("##gw_scroll", wheel_v)
         end
+        goto wheel_done
       end
-      if do_rev then wheel = -wheel end
+      FUNC.wheel_taken = true  -- edit 面板就不要再水平捲動 -- edit panel won't also h-scroll
+      wheel = FUNC.wheel_amt(do_rev and -wheel or wheel)
       if action == "vzoom" then
         local vzt = view.vz_target or view.v_zoom
-        if wheel > 0 then view.vz_target = math.min(vzt * 1.2, 12)
-        else view.vz_target = math.max(vzt / 1.2, 0.1) end
+        view.vz_target = FUNC.clamp(vzt * 1.2 ^ wheel, 0.1, 12)  -- 依滾動量縮放，不是每個事件固定跳一級 -- scaled by wheel amount, not a fixed step per event
       elseif action == "hzoom" then
         -- 用當前渲染值計算游標下方的時間（同PLAY waveform）
         -- use current rendered values for mouse_t (same as PLAY waveform)
         local mouse_t = view.pos + ((mx - cx) / cw) * (total_dur / view.zoom)
         local frac = (mx - cx) / cw
         local zt = view.zoom_target or view.zoom
-        if wheel > 0 then view.zoom_target = math.min(zt * 1.25, 200)
-        else view.zoom_target = math.max(zt / 1.25, 1) end
+        view.zoom_target = FUNC.clamp(zt * 1.25 ^ wheel, 1, 200)
         view.anchor_t = mouse_t
         view.anchor_frac = frac
         view.anchor_total_dur = total_dur
@@ -2156,6 +2254,7 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
         view.pos_target = FUNC.clamp((view.pos_target or view.pos) + scroll_amt, 0, math.max(0, total_dur - view_dur))
       end
     end
+    ::wheel_done::
   end
 
   -- === GROUP RANGE SELECTION === -- GROUP 選取範圍（同 PLAY waveform 邏輯）

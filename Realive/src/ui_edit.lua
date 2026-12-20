@@ -106,10 +106,8 @@ function FUNC.draw_edit_panel_inline()
   local ep_tx, ep_ty = ImGui.GetCursorScreenPos(ctx)
   local ep_tw_avail = ImGui.GetContentRegionAvail(ctx)
   local ep_th = FUNC.sz(22)  -- 標題列高（原 15）-- title row height (was 15)
-  -- 右側「Tabs」膠囊鈕：眼睛 + 文字，比單獨小眼睛顯眼 -- right "Tabs" pill: eye + label, easier to spot than a bare eye
-  local eye_lbl = "Tabs"
-  ImGui.PushFont(ctx, FONT, FUNC.sz(11)); local eye_lw = ImGui.CalcTextSize(ctx, eye_lbl, 0, 0); ImGui.PopFont(ctx)
-  local eye_w = FUNC.sz(10) + FUNC.sz(14) + FUNC.sz(5) + eye_lw + FUNC.sz(10)
+  -- 右側只留眼睛圖示（hover 才出圓底）-- right side: eye icon only (round backdrop on hover)
+  local eye_w = FUNC.sz(26)
   -- 標題列底帶：工具列色 + 下緣細線，跟較深的 edit 內容區分開 -- title band: bar color + bottom hairline, set apart from the darker body
   do
     local wx, wy = ImGui.GetWindowPos(ctx)
@@ -119,7 +117,7 @@ function FUNC.draw_edit_panel_inline()
     ImGui.DrawList_AddLine(ep_dl, wx, band_b, wx + ww, band_b, FUNC.dim_c(C.line), 1)
   end
   -- v2：色塊 + 名稱 + 「TYPE · Q#」小標籤 -- color chip + name + "TYPE · Q#" badge
-  local ep_x = ep_tx
+  local ep_x = ep_tx + FUNC.sz(8)  -- 色塊離左緣留白 -- keep the chip off the left edge
   if not multi and c.type ~= "SPACER" then
     local chip = (c.cue_color and c.cue_color > 0) and FUNC.col2im(c.cue_color)
       or ((c.type == "GROUP") and FUNC.get_grp_color(c.id)) or (TYPE_COL[c.type] or C.dim)
@@ -147,7 +145,7 @@ function FUNC.draw_edit_panel_inline()
     ImGui.DrawList_AddRectFilled(ep_dl, bx, by, bx + badge_w, by + bh, FUNC.dim_c(C.btn), bh / 2)
     ImGui.DrawList_AddTextEx(ep_dl, FONT, FUNC.sz(10), bx + FUNC.sz(7), by + math.floor((bh - FUNC.sz(10)) / 2), FUNC.dim_c(C.dim), badge)
   end
-  ImGui.Dummy(ctx, ep_tw_avail - eye_w - FUNC.sz(2), ep_th)
+  ImGui.Dummy(ctx, ep_tw_avail - eye_w - FUNC.sz(6), ep_th)  -- 右側也留白，跟左邊色塊對稱 -- right margin mirrors the left chip margin
   -- 眼睛icon：DrawList畫眼睛形狀 -- eye icon: DrawList eye shape
   ImGui.SameLine(ctx, 0, 0)
   local eye_sx, eye_sy = ImGui.GetCursorScreenPos(ctx)
@@ -158,14 +156,12 @@ function FUNC.draw_edit_panel_inline()
     ImGui.OpenPopup(ctx, "##ep_tab_vis")
   end
   local eye_hov = ImGui.IsItemHovered(ctx)
-  ImGui.DrawList_AddRectFilled(ep_dl, eye_sx, pill_y, eye_sx + eye_w, pill_y + pill_h, FUNC.dim_c(eye_hov and C.btn_h or C.btn), pill_h / 2)
-  ImGui.DrawList_AddRect(ep_dl, eye_sx, pill_y, eye_sx + eye_w, pill_y + pill_h, FUNC.dim_c(C.line), pill_h / 2, 0, 1)
+  if eye_hov then ImGui.DrawList_AddRectFilled(ep_dl, eye_sx, pill_y, eye_sx + eye_w, pill_y + pill_h, FUNC.dim_c(C.ghost_h), pill_h / 2) end
   -- DrawList畫眼睛：橢圓外框+圓形瞳孔 -- draw eye: ellipse outline + circle pupil
-  local eye_cx = eye_sx + FUNC.sz(10) + FUNC.sz(7)
+  local eye_cx = eye_sx + eye_w * 0.5
   local eye_cy = pill_y + pill_h * 0.5
   local eye_rx, eye_ry = FUNC.sz(7), FUNC.sz(4.2)
-  local eye_col = eye_hov and FUNC.rgba(255,255,255) or C.text
-  ImGui.DrawList_AddTextEx(ep_dl, FONT, FUNC.sz(11), eye_cx + eye_rx + FUNC.sz(5), eye_cy - math.floor(FUNC.sz(11) / 2), FUNC.dim_c(eye_col), eye_lbl)
+  local eye_col = eye_hov and FUNC.rgba(255,255,255) or C.dim
   -- 上下弧線組成眼形 -- upper/lower arcs forming eye shape
   local n = 12
   for i = 0, n - 1 do
@@ -394,17 +390,20 @@ function FUNC.draw_edit_panel_inline()
   for _ in pairs(_mt_ch_set) do meter_ch_count = meter_ch_count + 1 end
   -- 只在fingerprint變化時重算寬度 -- only recompute width when fingerprint changes
   if cur_sel_id ~= aw.sel_id or route_ch_count ~= aw.route_ch or meter_ch_count ~= aw.meter_ch then
-    local fader_slot_est = FUNC.sz(32)
+    local fader_slot_est = FUNC.sz(13)      -- 預設用最窄 fader（10+3，同 fit_faders 下限）-- default = narrowest fader slot
+    local fader_slot_max = FUNC.sz(32)      -- 拉寬上限（原本的寬 fader 22+10）-- widest when dragged
     local auto_scale_w = FUNC.sz(30)
     local auto_pad = FUNC.sz(16)
     aw.route_w = math.max(1, route_ch_count + 1) * fader_slot_est + auto_scale_w + auto_pad
     aw.meter_w = math.max(1, meter_ch_count + 1) * fader_slot_est + auto_scale_w + auto_pad
+    aw.route_max = math.max(1, route_ch_count + 1) * fader_slot_max + auto_scale_w + auto_pad
+    aw.meter_max = math.max(1, meter_ch_count + 1) * fader_slot_max + auto_scale_w + auto_pad
     aw.sel_id = cur_sel_id; aw.route_ch = route_ch_count; aw.meter_ch = meter_ch_count
   end
   local auto_w_route = aw.route_w
   local auto_w_meter = aw.meter_w
-  max_w.route = auto_w_route
-  max_w.meter = auto_w_meter
+  max_w.route = aw.route_max
+  max_w.meter = aw.meter_max
 
   -- 絕對像素寬度（首次從舊ratio遷移）-- absolute pixel widths (migrate from old ratios on first use)
   local n_dividers = math.max(0, #sec_order - 1)
@@ -587,11 +586,13 @@ function FUNC.draw_edit_panel_inline()
   -- 隱藏scrollbar但允許滾動（滾輪手動處理） -- hide scrollbar but allow scroll (wheel handled manually)
   local hsc_flags = ImGui.WindowFlags_NoScrollbar() | ImGui.WindowFlags_NoScrollWithMouse()  -- 滾輪全部手動處理 -- wheel fully manual
   -- BeginChild回false（被裁掉）時不可呼叫EndChild -- must not EndChild when BeginChild returns false
+  FUNC.scroll_pre("##ep_hscroll", "x", true)
   if not ImGui.BeginChild(ctx, "##ep_hscroll", total_w, total_h, ImGui.ChildFlags_None(), hsc_flags) then
     ImGui.PopStyleVar(ctx, 1)  -- FrameRounding
     return
   end
   total_h = sec_area_h  -- 內部使用扣除scrollbar後的高度 -- inner sections use height minus scrollbar
+  FUNC.scroll_post("##ep_hscroll", "x")
   FUNC.wheel_taken = false  -- 波形 / MIDI 用掉滾輪時會設 true -- set by waveform / MIDI editor when they consume the wheel
   do  -- 記下可見範圍，Notes 原生輸入框要裁到這裡 -- visible rect, Notes native editor is clipped to it
     local hx, hy = ImGui.GetWindowPos(ctx)
@@ -694,7 +695,7 @@ function FUNC.draw_edit_panel_inline()
         if sid == "basic" then
           FUNC.draw_edit_section_basic(_ectx, cw_s, ch_s)
         elseif sid == "notes" then
-          FUNC.draw_edit_section_note(c, apply, multi, valid)
+          FUNC.draw_edit_section_note(c, apply, multi, valid, _ectx)
 
         -- ═══════════════════════════════════════════════════════
         elseif sid == "waveform" then
@@ -765,14 +766,12 @@ function FUNC.draw_edit_panel_inline()
   -- A6: track focus; clear when focus leaves edit panel
   _ep_focused_now = ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_ChildWindows())
   -- 手動水平捲動（放最後，讓波形 / MIDI 先決定要不要用滾輪）-- manual h-scroll, last so waveform / MIDI get first claim
-  -- 水平滾輪（含 Shift+滾輪）一律捲面板；一般滾輪只在面板空白處才捲 -- horizontal wheel always; vertical only on blank area
+  -- 只有 Shift+滾輪才水平捲；一般滾輪只管上下，兩套不會同時動 -- only Shift+wheel scrolls sideways; a plain wheel is vertical only
   local max_x = ImGui.GetScrollMaxX(ctx)
-  if max_x > 0 and not FUNC.wheel_taken and ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_ChildWindows()) then
+  if max_x > 0 and not FUNC.wheel_taken and ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) and ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_ChildWindows()) then
     local wv, wh = ImGui.GetMouseWheel(ctx)
-    local wheel = (wh ~= 0) and wh or ((ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) or not ImGui.IsAnyItemHovered(ctx)) and wv or 0)
-    if wheel ~= 0 then
-      ImGui.SetScrollX(ctx, FUNC.clamp(ImGui.GetScrollX(ctx) - wheel * FUNC.sz(40), 0, max_x))
-    end
+    local wheel = (wh ~= 0) and wh or wv  -- macOS 按住 Shift 時系統會把滾輪轉成水平量 -- macOS turns Shift+wheel into a horizontal delta
+    if wheel ~= 0 then FUNC.scroll_add("##ep_hscroll", wheel) end
   end
   -- 有超出時，底部畫一條細捲動指示 -- thin scroll indicator along the bottom when content overflows
   if max_x > 0 then

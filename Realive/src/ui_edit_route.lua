@@ -115,7 +115,7 @@ function FUNC.draw_edit_section_route(c, apply, multi)
             local label_h = FUNC.sz(14)
             local fader_area_h = math.floor(rt_h - label_h - FUNC.sz(8))
             local fader_h = math.max(FUNC.sz(32), fader_area_h)
-            local handle_h = FUNC.sz(8)  -- v2 膠囊把手（原 3px 細線）-- v2 capsule knob (was 3px line)
+            local handle_h = FUNC.sz(FADER_KNOB_H)
 
             ImGui.PushFont(ctx, FONT, FUNC.sz(11))
             local rt_sx, rt_sy = ImGui.GetCursorScreenPos(ctx)
@@ -218,9 +218,7 @@ function FUNC.draw_edit_section_route(c, apply, multi)
               local handle_y = fy + fader_h - math.floor(fader_h * vol_frac) - math.floor(handle_h / 2)
               handle_y = FUNC.clamp(handle_y, fy, fy + fader_h - handle_h)
               local hcol = sel_this and C.gold or C.knob  -- 選取=金色 -- selected = gold
-              local kov = FUNC.sz(3)  -- 把手比軌道寬一點 -- knob overhangs the track
-              ImGui.DrawList_AddRectFilled(rt_dl, fx - kov, handle_y + 1, fx + fader_w + kov, handle_y + handle_h + 1, FUNC.rgba(0,0,0,110), FUNC.sz(3))  -- 陰影 -- shadow
-              ImGui.DrawList_AddRectFilled(rt_dl, fx - kov, handle_y, fx + fader_w + kov, handle_y + handle_h, FUNC.dim_c(hcol), FUNC.sz(3))
+              FUNC.draw_fader_knob(rt_dl, fx, fx + fader_w, handle_y, hcol)
 
               -- 0dB參考線 -- 0dB reference line
               local zero_frac = FUNC.clamp((0 - prefs.vol_min) / (prefs.vol_max - prefs.vol_min), 0, 1)
@@ -453,7 +451,7 @@ function FUNC.draw_edit_section_route(c, apply, multi)
             local btn_area_h = btn_sz + FUNC.sz(6)  -- 底部按鈕區高度 -- bottom button area height
             local fader_area_h = math.floor(rt_h - label_h - btn_area_h - FUNC.sz(8))
             local fader_h = math.max(FUNC.sz(32), fader_area_h)
-            local handle_h = FUNC.sz(8)  -- v2 膠囊把手（原 3px 細線）-- v2 capsule knob (was 3px line)
+            local handle_h = FUNC.sz(FADER_KNOB_H)
 
             ImGui.PushFont(ctx, FONT, FUNC.sz(11))
             local rt_sx, rt_sy = ImGui.GetCursorScreenPos(ctx)
@@ -545,9 +543,7 @@ function FUNC.draw_edit_section_route(c, apply, multi)
                 local handle_y = fy + fader_h - math.floor(fader_h * vol_frac) - math.floor(handle_h / 2)
                 handle_y = FUNC.clamp(handle_y, fy, fy + fader_h - handle_h)
                 local hcol = sel_this and C.gold or C.knob  -- 選取=金色 -- selected = gold
-                local kov = FUNC.sz(3)  -- 把手比軌道寬一點 -- knob overhangs the track
-                ImGui.DrawList_AddRectFilled(rt_dl, fx - kov, handle_y + 1, fx + fader_w + kov, handle_y + handle_h + 1, FUNC.rgba(0,0,0,110), FUNC.sz(3))  -- 陰影 -- shadow
-                ImGui.DrawList_AddRectFilled(rt_dl, fx - kov, handle_y, fx + fader_w + kov, handle_y + handle_h, FUNC.dim_c(hcol), FUNC.sz(3))
+                FUNC.draw_fader_knob(rt_dl, fx, fx + fader_w, handle_y, hcol)
               end
 
               -- 0dB參考線 -- 0dB reference line

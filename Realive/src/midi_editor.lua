@@ -351,7 +351,7 @@ function FUNC.draw_midi_editor(c, dl, x, y, w, h)
 
   -- 幾何 -- geometry
   local pad = FUNC.sz(4)
-  local piano_w = view.show_piano_lbl and FUNC.sz(60) or FUNC.sz(18)
+  local piano_w = view.show_piano_lbl and FUNC.sz(42) or FUNC.sz(18)  -- 琴鍵欄窄 30%（60→42）-- keyboard 30% narrower
   local ruler_top_h = FUNC.sz(18)
   local ruler_bot_h = FUNC.sz(16)
   local cx = x + piano_w
@@ -420,7 +420,9 @@ function FUNC.draw_midi_editor(c, dl, x, y, w, h)
       local lbl_fsz = math.min(FUNC.sz(11), note_h - 2)
       if view.show_note_name and lbl_fsz >= FUNC.sz(7) then
         local lbl = note_names[nn + 1] .. tostring(oct)
-        ImGui.DrawList_AddTextEx(dl, FONT, lbl_fsz, piano_x1 + FUNC.sz(4), ky + (note_h - lbl_fsz) * 0.5, txt_col, lbl)
+        ImGui.PushFont(ctx, FONT, lbl_fsz); local lbl_w = ImGui.CalcTextSize(ctx, lbl, 0, 0); ImGui.PopFont(ctx)
+        local lbl_x = piano_x1 + math.floor((piano_x2 - piano_x1 - lbl_w) * 0.5)  -- 水平置中 -- horizontally centered
+        ImGui.DrawList_AddTextEx(dl, FONT, lbl_fsz, lbl_x, ky + (note_h - lbl_fsz) * 0.5, txt_col, lbl)
       end
     end
   end
@@ -547,51 +549,53 @@ function FUNC.draw_midi_editor(c, dl, x, y, w, h)
               end
               ImGui.DrawList_AddRect(dl, nx1, ny + 1, nx2, ny + note_h - 1, FUNC.rgba(0, 0, 0, 150), 2, 0, 1)
               if view.show_velocity then
+                -- 「ch N | vel」：實際量字寬（不再用估算）、分隔線用畫的、全部裁在 note 方塊內，縮放時不會插出 note
+                -- "ch N | vel": measured widths (no estimates), divider is a drawn line, everything clipped to the note box
                 local vel = math.max(1, math.min(127, disp_vel))
                 local ch_str = string.format("ch %d", (n.ch or 0) + 1)
-                local full_txt = ch_str .. " | " .. tostring(vel)
-                local readable = FUNC.sz(11)
-                local max_fsz = math.min(note_h - 2, FUNC.sz(24))
-                local min_fsz = readable
-                -- note 太薄連最小可讀都放不下 → 整段不畫，避免文字穿出 note 邊界
-                -- skip entirely when note is too thin to fit a readable size (prevents glyphs poking out)
-                local skip_text = max_fsz < min_fsz
-                local avail = (nx2 - nx1) - 2
-                -- 1) try full text, shrink to min -- 先縮小
-                local txt = full_txt
-                local fsz = max_fsz
-                while fsz > min_fsz and #txt * fsz * 0.55 > avail do fsz = fsz - 1 end
-                -- 2) drop vel -- 省略 vel
-                if #txt * fsz * 0.55 > avail then
-                  txt = ch_str
-                  fsz = max_fsz
-                  while fsz > min_fsz and #txt * fsz * 0.55 > avail do fsz = fsz - 1 end
+                local vel_str = tostring(vel)
+                local nh = note_h - 2
+                local min_fsz = FUNC.sz(9)
+                local avail = (nx2 - nx1) - FUNC.sz(4)
+                local function measure(fs)
+                  ImGui.PushFont(ctx, FONT_MONO, fs)
+                  local lw = ImGui.CalcTextSize(ctx, ch_str, 0, 0)
+                  local rw = ImGui.CalcTextSize(ctx, vel_str, 0, 0)
+                  local sp = ImGui.CalcTextSize(ctx, " ", 0, 0)
+                  ImGui.PopFont(ctx)
+                  return lw, rw, sp
                 end
-                -- 3) drop ch (skip drawing) -- 連 ch 都放不下就不畫
-                local approx_w = #txt * fsz * 0.55
-                if not skip_text and approx_w <= avail then
-                  local txt_col = is_sel and FUNC.rgba(0, 0, 0, 230) or FUNC.rgba(255, 255, 255, 230)
-                  local ty = ny + 1 + math.max(0, math.floor((note_h - 2 - fsz) * 0.5))
-                  if txt == full_txt then
-                    -- "|" 比英數字長，單獨縮小 2 級避免穿出 note 高度 -- pipe is taller than digits/letters; render 2pt smaller
-                    local pipe_fsz = math.max(1, fsz - 2)
-                    local left, right = ch_str, tostring(vel)
-                    local cw = fsz * 0.55  -- mono char width
-                    local pipe_w = pipe_fsz * 0.55
-                    local space_w = cw  -- 兩側空格仍用 fsz
-                    local left_w = #left * cw
-                    local right_w = #right * cw
-                    local total_w = left_w + space_w + pipe_w + space_w + right_w
-                    local tx = nx2 - total_w - 1
-                    local ty_pipe = ny + 1 + math.max(0, math.floor((note_h - 2 - pipe_fsz) * 0.5))
-                    ImGui.DrawList_AddTextEx(dl, FONT_MONO, fsz, tx, ty, txt_col, left)
-                    ImGui.DrawList_AddTextEx(dl, FONT_MONO, pipe_fsz, tx + left_w + space_w, ty_pipe, txt_col, "|")
-                    ImGui.DrawList_AddTextEx(dl, FONT_MONO, fsz, tx + left_w + space_w + pipe_w + space_w, ty, txt_col, right)
-                  else
-                    -- 水平置右、垂直置中 -- right-aligned, vertically centered
-                    local tx = nx2 - approx_w - 1
-                    ImGui.DrawList_AddTextEx(dl, FONT_MONO, fsz, tx, ty, txt_col, txt)
+                local fsz = math.floor(math.min(nh, FUNC.sz(13)))
+                local mode, lw, rw, sp
+                if fsz >= min_fsz then
+                  -- 先縮字讓完整版放得下；不行就只留 ch；再不行就不畫 -- shrink for full text, else ch only, else nothing
+                  for fs = fsz, min_fsz, -1 do
+                    lw, rw, sp = measure(fs)
+                    if lw + sp * 2 + 1 + rw <= avail then mode = "full"; fsz = fs; break end
                   end
+                  if not mode then
+                    for fs = fsz, min_fsz, -1 do
+                      lw, rw, sp = measure(fs)
+                      if lw <= avail then mode = "ch"; fsz = fs; break end
+                    end
+                  end
+                end
+                if mode then
+                  local txt_col = is_sel and FUNC.rgba(0, 0, 0, 230) or FUNC.rgba(255, 255, 255, 230)
+                  local ty = ny + 1 + math.floor((nh - fsz) * 0.5)
+                  local ncy = ny + note_h * 0.5
+                  ImGui.DrawList_PushClipRect(dl, nx1, ny + 1, nx2, ny + note_h - 1, true)
+                  if mode == "full" then
+                    local tx = nx2 - FUNC.sz(2) - (lw + sp * 2 + 1 + rw)
+                    ImGui.DrawList_AddTextEx(dl, FONT_MONO, fsz, tx, ty, txt_col, ch_str)
+                    local px = math.floor(tx + lw + sp) + 0.5
+                    local ph = math.min(fsz * 0.36, nh * 0.5 - 1)  -- 分隔線高度跟字級走、不超過 note -- divider follows font size, stays inside
+                    ImGui.DrawList_AddLine(dl, px, ncy - ph, px, ncy + ph, (txt_col & 0xFFFFFF00) | 150, 1)
+                    ImGui.DrawList_AddTextEx(dl, FONT_MONO, fsz, tx + lw + sp * 2 + 1, ty, txt_col, vel_str)
+                  else
+                    ImGui.DrawList_AddTextEx(dl, FONT_MONO, fsz, nx2 - FUNC.sz(2) - lw, ty, txt_col, ch_str)
+                  end
+                  ImGui.DrawList_PopClipRect(dl)
                 end
               end
             end
@@ -734,7 +738,7 @@ function FUNC.draw_midi_editor(c, dl, x, y, w, h)
   local trim_hx_in, trim_hx_out = nil, nil
   if ts_sec > 0 or te_sec < full_sec then
     ImGui.DrawList_PushClipRect(dl, cx, cy, cx + cw, cy + ch_area, true)
-    local dim = FUNC.rgba(0, 0, 0, 130)
+    local dim = FUNC.dim_c(C.trim_shade)  -- 同 audio -- same as audio
     if ts_qn_t > h_scroll then
       local xR = math.min(cx + cw, qn_to_x(ts_qn_t))
       if xR > cx then ImGui.DrawList_AddRectFilled(dl, cx, cy, xR, cy + ch_area, dim) end
@@ -748,34 +752,32 @@ function FUNC.draw_midi_editor(c, dl, x, y, w, h)
   -- handle tabs 樣式統一 audio waveform（start tab 上方突出、end tab 下方突出 + guide line + hover 色）
   -- trim handle styling mirrors audio waveform: start tab above chart, end tab below, guide line across, hover highlight
   do
-    local tab_w = FUNC.sz(12)
+    -- 顏色＋把手形狀都跟 audio 同源（C.trim* token ＋ FUNC.draw_trim_tab）-- same source as audio: tokens + draw_trim_tab
     local tab_h = FUNC.sz(16)  -- 與 audio q 一致 -- match audio q waveform tab size
     local mx_t, my_t = ImGui.GetMousePos(ctx)
     local drag_side = (c._midi_trim_drag and c._midi_trim_drag.side) or nil
-    local col_base  = FUNC.dim_c(C.trim or FUNC.rgba(255,180,60))
-    local col_hover = FUNC.dim_c(FUNC.rgba(255,200,100))
-    local guide_col = FUNC.rgba(255,180,60,140)
-    local hit_px = FUNC.sz(5)
+    local col_base  = FUNC.dim_c(C.trim)
+    local col_hover = FUNC.dim_c(C.trim_h)
+    local guide_col = FUNC.dim_c(C.trim_guide)
+    local hit_px = FUNC.sz(8)  -- 同 handle_trim_drag 的線命中範圍 -- same as the line tolerance in handle_trim_drag
     local near_chart_y = my_t >= cy and my_t <= cy + ch_area
     if ts_qn_t >= h_scroll - 0.01 and ts_qn_t <= h_scroll + h_span + 0.01 then
       local hx = qn_to_x(ts_qn_t); trim_hx_in = hx
-      local x1, x2 = hx - tab_w/2, hx + tab_w/2
       local y1, y2 = cy - tab_h, cy  -- tab 位於 chart 上方 -- tab above chart
       local near_line = near_chart_y and math.abs(mx_t - hx) <= hit_px
-      local on_tab = ImGui.IsMouseHoveringRect(ctx, x1 - 2, y1, x2 + 2, y2 + 2)
+      local on_tab = FUNC.trim_hit(hx, y1, y2, true)
       local hov = (drag_side == "in") or near_line or on_tab
       ImGui.DrawList_AddLine(dl, hx, cy, hx, cy + ch_area, guide_col, 1)
-      ImGui.DrawList_AddRectFilled(dl, x1, y1, x2, y2, hov and col_hover or col_base, 2)
+      FUNC.draw_trim_tab(dl, hx, y1, y2, hov and col_hover or col_base, true)
     end
     if te_qn_t >= h_scroll - 0.01 and te_qn_t <= h_scroll + h_span + 0.01 then
       local hx = qn_to_x(te_qn_t); trim_hx_out = hx
-      local x1, x2 = hx - tab_w/2, hx + tab_w/2
       local y1, y2 = cy + ch_area, cy + ch_area + tab_h  -- tab 位於 chart 下方 -- tab below chart
       local near_line = near_chart_y and math.abs(mx_t - hx) <= hit_px
-      local on_tab = ImGui.IsMouseHoveringRect(ctx, x1 - 2, y1 - 2, x2 + 2, y2)
+      local on_tab = FUNC.trim_hit(hx, y1, y2, false)
       local hov = (drag_side == "out") or near_line or on_tab
       ImGui.DrawList_AddLine(dl, hx, cy, hx, cy + ch_area, guide_col, 1)
-      ImGui.DrawList_AddRectFilled(dl, x1, y1, x2, y2, hov and col_hover or col_base, 2)
+      FUNC.draw_trim_tab(dl, hx, y1, y2, hov and col_hover or col_base, false)
     end
   end
 
@@ -835,8 +837,7 @@ function FUNC.draw_midi_editor(c, dl, x, y, w, h)
       if ph_qn >= h_scroll - 0.01 and ph_qn <= h_scroll + h_span + 0.01 then
         local ph_x = qn_to_x(ph_qn)
         -- 對齊 audio q 的 playhead 樣式 -- match audio q playhead style
-        ImGui.DrawList_AddLine(dl, ph_x, cy, ph_x, cy + ch_area, FUNC.rgba(255,255,255,180), 1.5)
-        ImGui.DrawList_AddTriangleFilled(dl, ph_x - 4, cy, ph_x + 4, cy, ph_x, cy + 6, FUNC.rgba(255,255,255,200))
+        FUNC.draw_playhead(dl, ph_x, cy, cy + ch_area)
       end
     end
   end
@@ -883,7 +884,7 @@ function FUNC.midi_editor_handle_trim_drag(c, L, hovered)
   local td = c._midi_trim_drag
   local mx, my = ImGui.GetMousePos(ctx)
   local tab_h = FUNC.sz(16)  -- 與繪製端同步 -- keep in sync with draw side
-  local tab_w_half = FUNC.sz(8)  -- tab 水平寬 = 12/2 + 2 緩衝 -- tab half-width + slack
+  local tab_w_half = FUNC.sz(TRIM_HIT_X)
   -- 命中範圍擴張到 tab 突出區：x 軸也多給 tab_w_half，避免 trim=0 時 tab 左半被 piano roll 蓋掉
   -- hit range covers tab overhang on all sides so edge handles (trim=0 / trim=full) remain grabbable
   local in_hit = mx >= L.cx - tab_w_half and mx <= L.cx + L.cw + tab_w_half
@@ -939,11 +940,11 @@ function FUNC.midi_editor_handle_trim_drag(c, L, hovered)
   -- 未拖曳：偵測點擊 handle（tab 突出到 chart 外，不要求 hovered，只靠全域滑鼠位置）
   -- idle: detect click on handle; tabs sit outside chart so rely on global mouse pos
   if in_hit and ImGui.IsMouseClicked(ctx, ImGui.MouseButton_Left()) then
-    if L.trim_hx_in and math.abs(mx - L.trim_hx_in) <= hit_tol then
+    if L.trim_hx_in and (math.abs(mx - L.trim_hx_in) <= hit_tol or FUNC.trim_hit(L.trim_hx_in, L.cy - tab_h, L.cy, true)) then
       c._midi_trim_drag = {side="in"}
       return true
     end
-    if L.trim_hx_out and math.abs(mx - L.trim_hx_out) <= hit_tol then
+    if L.trim_hx_out and (math.abs(mx - L.trim_hx_out) <= hit_tol or FUNC.trim_hit(L.trim_hx_out, L.cy + L.ch, L.cy + L.ch + tab_h, false)) then
       c._midi_trim_drag = {side="out"}
       return true
     end
@@ -1079,59 +1080,73 @@ end
 
 ---------------------------------------------------------------------
 -- Phase B: Wheel (MIDI_guide #12)
--- scroll=vscroll, shift+scroll=hscroll, cmd+scroll=hzoom, opt+scroll=vzoom
+-- 依 Settings 滾輪設定（FUNC.wf_wheel_action）；沒對到任何動作 = 上下捲音高 -- per wheel settings; no match = pitch scroll
 ---------------------------------------------------------------------
+-- 音高只能整格移動：把小量滾動累積起來，滿一格才動 -- pitch moves in whole steps: collect small wheel amounts until one is full
+local function whole_steps(view, key, amt)
+  local a = (view[key] or 0) + amt
+  local n = a >= 0 and math.floor(a) or math.ceil(a)
+  view[key] = a - n
+  return n
+end
 function FUNC.midi_editor_handle_wheel(c, L, hovered)
-  if not hovered or not L then return end
+  if not L then return end
+  local gv = c.midi_view
+  if gv._h_rem and gv._h_rem ~= 0 then  -- 水平捲動分幾幀滑完 -- glide the remaining horizontal distance
+    local d; d, gv._h_rem = FUNC.ease_step(gv._h_rem, L.h_span * 0.001)
+    gv.scroll_qn = FUNC.clamp((gv.scroll_qn or 0) + d, 0, math.max(0, L.dur_qn - L.h_span))
+  end
+  if not hovered then return end
   local wheel_v, wheel_h = ImGui.GetMouseWheel(ctx)
-  local wheel = wheel_v ~= 0 and wheel_v or wheel_h
+  local action = FUNC.wf_wheel_action()
+  local wheel = wheel_v ~= 0 and wheel_v or (action and wheel_h or 0)  -- 沒按鍵時的水平雜訊不算 -- sideways noise without a modifier doesn't count
   if wheel == 0 then return end
+  wheel = FUNC.wheel_amt(wheel)
   FUNC.wheel_taken = true  -- edit 面板就不要再水平捲動 -- edit panel won't also h-scroll
   local view = c.midi_view
-  local hs = ImGui.IsKeyDown(ctx, ImGui.Mod_Shift())
-  local hc = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl())
-  local ha = ImGui.IsKeyDown(ctx, ImGui.Mod_Alt())
+  -- 跟波形同一套規則（Settings 滾輪設定）：一般滾輪＝上下捲音高、Shift＝水平捲、Ctrl＝水平縮放、Alt＝垂直縮放
+  -- same rules as the waveform (wheel settings): plain = scroll pitch, Shift = h-scroll, Ctrl = h-zoom, Alt = v-zoom
   local mx, my = ImGui.GetMousePos(ctx)
 
-  if hc then
+  if action == "hzoom" then
     -- 水平縮放，以滑鼠位置為錨點；方向對齊 audio q + 吃 wf_wheel.hzoom.rev 設定
     -- hzoom anchored at mouse; direction matches waveform + honors wf_wheel.hzoom.rev
     local anchor_q = L.x_to_qn(mx)
     local frac = math.max(0, math.min(1, (mx - L.cx) / L.cw))
     local hz_rev = (wf_wheel and wf_wheel.hzoom and wf_wheel.hzoom.rev) or false
     local eff = hz_rev and -wheel or wheel
-    local new_span = L.h_span * (eff > 0 and (1/1.25) or 1.25)  -- eff>0 → 縮小 span = zoom in
+    local new_span = L.h_span * 1.25 ^ -eff  -- eff>0 → 縮小 span = zoom in
     new_span = math.max(0.25, math.min(L.dur_qn, new_span))
     local new_scroll = math.max(0, math.min(L.dur_qn - new_span, anchor_q - new_span * frac))
     view.view_qn = (math.abs(new_span - L.dur_qn) < 0.001) and -1 or new_span
     view.scroll_qn = new_scroll
-  elseif ha then
+  elseif action == "vzoom" then
     -- 垂直縮放，以滑鼠 note 為錨點；方向對齊 audio q + 吃 wf_wheel.vzoom.rev
     -- vzoom anchored at mouse note; direction matches waveform + honors wf_wheel.vzoom.rev
     local vz_rev = (wf_wheel and wf_wheel.vzoom and wf_wheel.vzoom.rev) or false
     local eff = vz_rev and -wheel or wheel
+    local steps = whole_steps(view, "_vz_acc", eff); if steps == 0 then return end
     local anchor_n = L.y_to_note(my)
     local top, bot = L.note_hi, L.note_lo
     local rows = top - bot + 1
-    local new_rows = math.max(4, math.min(128, math.floor(rows * (eff > 0 and (1/1.25) or 1.25) + 0.5)))  -- eff>0 → 減少 rows = zoom in
+    local new_rows = math.max(4, math.min(128, math.floor(rows * 1.25 ^ -steps + 0.5)))  -- eff>0 → 減少 rows = zoom in
     local frac = (top - anchor_n) / math.max(1, rows)
     local new_top = math.floor(anchor_n + new_rows * frac + 0.5)
     new_top = math.max(new_rows - 1, math.min(127, new_top))
     view.note_top = new_top
     view.note_rows = new_rows
-  elseif hs then
+  elseif action == "scroll" then
     -- 水平捲動；吃 wf_wheel.scroll.rev -- horizontal scroll, honors wf_wheel.scroll.rev
     local sc_rev = (wf_wheel and wf_wheel.scroll and wf_wheel.scroll.rev) or false
     local eff = sc_rev and -wheel or wheel
-    local amt = -eff * L.h_span * 0.1
-    view.scroll_qn = math.max(0, math.min(L.dur_qn - L.h_span, (view.scroll_qn or 0) + amt))
+    view._h_rem = (view._h_rem or 0) - eff * L.h_span * 0.1
     if view.view_qn < 0 then view.view_qn = L.h_span end
   else
     -- 垂直捲動 (改變 note_top)；吃 wf_wheel.scroll.rev 維持一致 -- vscroll shifts note_top
     local sc_rev = (wf_wheel and wf_wheel.scroll and wf_wheel.scroll.rev) or false
     local eff = sc_rev and -wheel or wheel
     local rows = L.note_hi - L.note_lo + 1
-    local dr = (eff > 0) and 2 or -2
+    local dr = whole_steps(view, "_vs_acc", eff * 2); if dr == 0 then return end  -- 一格 = 2 個半音 -- one notch = 2 semitones
     local new_top = math.max(rows - 1, math.min(127, (view.note_top >= 0 and view.note_top or L.note_hi) + dr))
     view.note_top = new_top
     if view.note_rows < 0 then view.note_rows = rows end

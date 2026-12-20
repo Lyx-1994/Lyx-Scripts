@@ -63,6 +63,49 @@ function FUNC.nav_track(col)
   if ImGui.IsItemFocused(ctx) then tbl.nav_col = col end
 end
 
+-- Auto / Kill / Loop 按住拖曳連勾：規則在共用庫 _Lyx_DragToggle（Lyx Scripts/_lib 的複本，不要在這裡改）
+-- 庫只管「哪些列被掃到」；掃到的列＝目標值，其餘＝原值，所以 Kill 三段也能用。放開才寫回（一步 Undo）
+-- hold-and-sweep on Auto / Kill / Loop; the rule lives in the shared library (copied from Lyx Scripts/_lib, don't edit here).
+-- The library only decides which rows are swept; swept rows show the target value, so the 3-state Kill works too. Written on release (one undo)
+local DT = assert(loadfile((debug.getinfo(1, "S").source:match("@(.+[/\\])") or "") .. "_Lyx_DragToggle.lua"))("lib")
+local paint = nil  -- {field, target, drag, hit}
+local paint_items = {}
+local function paint_show(field, c)
+  if paint and paint.field == field and paint.hit[c.id] then return paint.target end
+  return c[field]
+end
+-- 緊接在勾選框後面呼叫 -- call right after the checkbox item
+local function paint_box(field, ci, c, y, h, next_val)
+  if paint and paint.field == field then paint_items[#paint_items + 1] = {key = c.id, lo = y, hi = y + h} end
+  if ImGui.IsItemActivated(ctx) and not paint and not popup.reset_mode and not popup.reset_mouse_hold
+     and not ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) and not ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl()) then  -- Shift / Cmd ＝選取 -- Shift / Cmd select rows
+    local st = {}; for _, q in ipairs(cues) do st[q.id] = false end
+    paint = {field = field, target = next_val, drag = DT.begin(st, c.id), hit = {[c.id] = true}}
+  end
+  FUNC.cell_post(ci, c, true)  -- 不拖整列 -- no row drag from here
+end
+local function paint_update()
+  if not paint then return end
+  if #paint_items > 0 then
+    local _, my = ImGui.GetMousePos(ctx)
+    paint.hit = DT.preview(paint.drag, paint_items, my)
+  end
+  paint_items = {}
+  if ImGui.IsMouseDown(ctx, ImGui.MouseButton_Left()) then return end
+  for _, c in ipairs(cues) do
+    if paint.hit[c.id] then
+      c[paint.field] = paint.target
+      if paint.field == "loop" and c.type == "GROUP" then
+        for _, ch in ipairs(c.children or {}) do
+          if cues[ch] and (cues[ch].type == "PLAY" or cues[ch].type == "MIDI") then cues[ch].loop = paint.target end
+        end
+      end
+    end
+  end
+  paint = nil
+  FUNC.save_cues()
+end
+
 function FUNC.draw_cue_table()
 
   ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), C.header)
@@ -78,11 +121,10 @@ function FUNC.draw_cue_table()
 
   -- table永遠在child內，高度0填滿 -- table always inside child, height fills
   local tbl_h = 0
+  FUNC.scroll_pre("cue_table", "y")
   if not ImGui.BeginTable(ctx, "CL", 13, tfl, -1, tbl_h) then
     ImGui.PopFont(ctx); ImGui.PopStyleColor(ctx, 2); return end
-
-  -- === 平滑滾動：已停用，交由ImGui原生處理 ===
-  -- smooth scroll: disabled, using native ImGui scrolling
+  FUNC.scroll_post("cue_table", "y")
 
   ImGui.TableSetupScrollFreeze(ctx, 0, 1)
   ImGui.TableSetupColumn(ctx, ">>",        ImGui.TableColumnFlags_NoResize(), FUNC.sz(24))
@@ -102,10 +144,10 @@ function FUNC.draw_cue_table()
   -- 逐欄TableHeader啟用reorder拖曳，DrawList覆蓋自訂文字 -- per-column TableHeader for reorder, DrawList overlay for custom text
   ImGui.TableNextRow(ctx, ImGui.TableRowFlags_Headers())
   local dl = ImGui.GetWindowDrawList(ctx)
-  local hdrs = {">>","Cue","Type","Name","Target","Volume","Pre-Wait","Duration","Post-Wait","Auto⇡","Kill⇡","Loop","Notes"}
+  local hdrs = {">>","Cue","Type","Name","Target","Volume","Pre-Wait","Duration","Post-Wait","Auto⇡","Kill","Loop","Notes"}
   local tips = {
     "GO indicator: ▶ marks the next cue to fire",
-    "Cue number (auto-renumbered; click to edit)",
+    "Cue number (click to edit)",
     "Cue type (PLAY / STOP / PAUSE / FADE / GROUP / SPACER)",
     "Cue name (click to edit)",
     "Target track / cue (PLAY = source track, STOP/PAUSE/FADE = target cue)",
@@ -114,7 +156,7 @@ function FUNC.draw_cue_table()
     "Duration: trim start/end · click to edit, double-click trim handle to reset",
     "Post-Wait: delay before auto-follow fires the next cue",
     "Auto-go: play after previous cue finishes",
-    "Kill Above: stop all playing cues above",
+    "Kill: ↑ Above = stop the cues above · × All = stop every other cue (click to cycle)",
     "Loop: restart when finished (won't trigger auto-follow)",
     "Notes (free text)"}
   -- 可重置的欄位(hi→reset function) -- resettable columns
@@ -223,6 +265,20 @@ function FUNC.draw_cue_table()
   local spacer_rows = {}  -- 收集 SPACER 位置，在 EndTable 後渲染背景（確保在 column lines 之上）
   local target_hover_id = nil  -- hover target column時高亮目標cue -- highlight target cue on hover
 
+  -- ═══ 列幾何（全欄共用）═══ 每格內容區 = 列高 − 上下 cell padding；行高的東西往下推 CELL_OY 剛好垂直置中
+  -- row geometry shared by every column: line-height items are pushed down CELL_OY so they sit vertically centered
+  local ROW_H = FUNC.sz(22)
+  local CPX, CPY = ImGui.GetStyleVar(ctx, ImGui.StyleVar_CellPadding())
+  local LINE_H = ImGui.GetTextLineHeight(ctx)
+  local CELL_OY = math.max(0, math.floor((ROW_H - CPY * 2 - LINE_H) / 2))
+  local FPX = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FramePadding())
+  local ROW_Y0 = 0  -- 目前這列的螢幕頂端 y -- screen y of the current row's top
+  local function next_col()
+    ImGui.TableNextColumn(ctx)
+    ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) + CELL_OY)
+  end
+  tbl.cell_oy = CELL_OY  -- 給 draw_ie 用（編輯框置中）-- used by draw_ie to center the edit field
+
   for ci = 1, #cues do
     local c = cues[ci]
     if not c then goto continue end
@@ -236,9 +292,6 @@ function FUNC.draw_cue_table()
       end
     end
 
-    local ROW_H = FUNC.sz(22)  -- 統一列高，避免GROUP/PLAY列高不一致 -- uniform row height
-    local text_oy = FUNC.sz(2)  -- 全域文字垂直偏移量 -- global text vertical offset
-    local grp_extra_oy = c.type == "GROUP" and FUNC.sz(2) or 0  -- GROUP列額外下移 -- extra offset for GROUP rows
     if c.type ~= "SPACER" then
       ImGui.TableNextRow(ctx, 0, ROW_H)
     else
@@ -249,6 +302,7 @@ function FUNC.draw_cue_table()
     -- 上下鍵自動捲動：只在row不可見時才捲 -- auto-scroll only when row is out of view
     if tbl.nav_row == ci then
       if not ImGui.IsRectVisible(ctx, 1, FUNC.sz(22)) then
+        FUNC.scroll_cancel("cue_table")
         ImGui.SetScrollHereY(ctx, tbl.nav_dir == -1 and 0.0 or 1.0)
       end
     end
@@ -270,13 +324,13 @@ function FUNC.draw_cue_table()
     local has_cc = eff_color ~= nil
     if has_cc then
       -- group中alpha依亮度三階
-      local cc_a = 92  -- 淡底色（鮮豔化後再疊；58 還是太暗沉）-- tint over a vivid version (58 was still dull)
+      local cc_a = 54  -- 群組列淡底（92 太粉）-- group row tint (92 looked pastel)
       if c.group_id then
         local cr = (eff_color >> 16) & 0xFF
         local cg = (eff_color >> 8) & 0xFF
         local cb = eff_color & 0xFF
         local lum = cr * 0.299 + cg * 0.587 + cb * 0.114
-        cc_a = lum > 140 and 40 or (lum > 80 and 46 or 54)  -- 子 cue 較淡（原 28/32/38）-- children lighter (was 28/32/38)
+        cc_a = lum > 140 and 26 or (lum > 80 and 30 or 36)  -- 子 cue 更淡，跟群組列拉開層次 -- children lighter than the group row
       end
       ImGui.TableSetBgColor(ctx, ImGui.TableBgTarget_RowBg0(), FUNC.col2im(FUNC.vivid(eff_color), cc_a))
     else
@@ -287,7 +341,7 @@ function FUNC.draw_cue_table()
         local _, fb_gc = FUNC.find_id(fb_gid)
         if not fb_gc or fb_gc.cue_color ~= 0 then
           local grp_col = FUNC.get_grp_color(fb_gid)
-          local a = c.group_id and 44 or 80  -- 子cue淡一點，GROUP本身稍深（原 28/48）-- children lighter (was 28/48)
+          local a = c.group_id and 30 or 54  -- 子cue淡一點，GROUP本身稍深 -- children lighter
           ImGui.TableSetBgColor(ctx, ImGui.TableBgTarget_RowBg0(), (grp_col & 0xFFFFFF00) | a)  -- 修：原本把 alpha 寫進紅色位元 -- fix: alpha was written into the red byte
           has_cc = true
         end
@@ -337,7 +391,7 @@ function FUNC.draw_cue_table()
       local sp_rh = ImGui.GetTextLineHeightWithSpacing(ctx)  -- 普通行高 -- normal row height
       if not editing then
         if ImGui.IsItemClicked(ctx, ImGui.MouseButton_Left()) and FUNC.try_dbl("sp"..ci) then
-          FUNC.start_ie(ci, "notes", c.notes or "")
+          FUNC.notes_edit_row(ci, ry, tbl.x1)
         end
         FUNC.cell_post(ci, c, false)
       end
@@ -354,21 +408,15 @@ function FUNC.draw_cue_table()
     local indent = depth * FUNC.sz(12)  -- 每層縮排12px
 
     -- Col 0: > cursor
-    ImGui.TableNextColumn(ctx)
+    next_col()
+    do local _, cy0 = ImGui.GetCursorScreenPos(ctx); ROW_Y0 = cy0 - CELL_OY - CPY end
     if indent > 0 then ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + indent) end  -- 縮排
     ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-    ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+    ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
     ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
     FUNC.nav_check(ci, 0)
     local fc_flags = ImGui.SelectableFlags_AllowDoubleClick()
-    local has_trk_warn = track_warns[c.id] ~= nil
-    local has_fxe_warn = false
-    if c.fx_envs and #c.fx_envs > 0 then
-      for _, fe in ipairs(c.fx_envs) do
-        if fe._missing then has_fxe_warn = true; break end
-      end
-    end
-    local has_warn = has_trk_warn or has_fxe_warn
+    local has_warn = FUNC.row_alert(c)
     if has_warn then
       local warn_txt = "⚠️"
       ImGui.PushFont(ctx, FONT_B, FUNC.sz(15))
@@ -377,17 +425,10 @@ function FUNC.draw_cue_table()
       local tw0, th0 = ImGui.CalcTextSize(ctx, warn_txt, 0, 0)
       local rh = ImGui.GetTextLineHeightWithSpacing(ctx)
       local wdl = ImGui.GetWindowDrawList(ctx)
-      ImGui.DrawList_AddText(wdl, sx + (cw0 - tw0) * 0.5, sy + (rh - th0) * 0.5, FUNC.dim_c(FUNC.rgba(220,60,50)), warn_txt)
+      ImGui.DrawList_AddText(wdl, sx + (cw0 - tw0) * 0.5, ROW_Y0 + (ROW_H - th0) * 0.5, FUNC.dim_c(FUNC.rgba(220,60,50)), warn_txt)
       ImGui.PushStyleColor(ctx, ImGui.Col_Text(), 0)
       if ImGui.Selectable(ctx, "##fc"..ci, false, fc_flags) then
-        local w = track_warns[c.id]
-        if w and w.missing then
-          popup.warn_missing = true; popup.warn_missing_ci = ci  -- 開啟track遺失popup -- open missing track popup
-        elseif has_trk_warn then
-          popup.warn = true; popup.warn_ci = ci
-        elseif has_fxe_warn then
-          fx_env_missing_warn = FUNC.fx_env_check_missing(c)  -- 開啟FX envelope遺失popup
-        end
+        popup.alerts = true
       end
       ImGui.PopStyleColor(ctx, 1)
       ImGui.PopFont(ctx)
@@ -396,12 +437,10 @@ function FUNC.draw_cue_table()
         ImGui.SetScrollHereY(ctx, 0.4)
         _scroll_to_next_go = false
       end
-      -- >>動畫用DrawList置中繪製，避免文字寬度不一導致位置跳動 -- centered >> animation via DrawList
-      local phase = math.floor(reaper.time_precise() * 3) % 3
-      local cursor_txt
-      if phase == 0 then cursor_txt = ">" elseif phase == 1 then cursor_txt = ">>" else cursor_txt = "" end
+      -- 下一個 GO：實心三角形閃爍 -- next GO: blinking solid triangle
+      local phase = math.floor(reaper.time_precise() * 3) % 3  -- 閃爍節奏不變：亮、亮、暗 -- same blink rhythm
       ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-      ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+      ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
       ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
       local sel_x = ImGui.GetCursorScreenPos(ctx)
       local sel_cw = ImGui.GetContentRegionAvail(ctx)
@@ -409,16 +448,13 @@ function FUNC.draw_cue_table()
         if FUNC.try_dbl("fc"..ci) then FUNC.open_edit() end
       end
       ImGui.PopStyleColor(ctx, 3)
-      if cursor_txt ~= "" then
-        ImGui.PushFont(ctx, FONT_B, FUNC.sz(17))
-        local _, sel_y = ImGui.GetItemRectMin(ctx)
-        local _, sel_h = ImGui.GetItemRectSize(ctx)
+      if phase ~= 2 then
+        -- 實心播放三角形，置中在格子裡 -- solid play triangle centered in the cell
         local fc_dl = ImGui.GetWindowDrawList(ctx)
-        local tw, th = ImGui.CalcTextSize(ctx, cursor_txt, 0, 0)
-        local tx = sel_x + (sel_cw - tw) * 0.5
-        local ty = sel_y + (sel_h - th) * 0.5
-        ImGui.DrawList_AddTextEx(fc_dl, FONT_B, FUNC.sz(17), tx, ty, C.cur, cursor_txt)
-        ImGui.PopFont(ctx)
+        local tcx = sel_x + sel_cw * 0.5
+        local tcy = ROW_Y0 + ROW_H * 0.5
+        local th = FUNC.sz(phase == 0 and 9 or 11)  -- 兩段大小，保留原本 > / >> 的脈動感 -- two sizes keep the old > / >> pulse
+        ImGui.DrawList_AddTriangleFilled(fc_dl, tcx - th*0.42, tcy - th*0.5, tcx + th*0.5, tcy, tcx - th*0.42, tcy + th*0.5, C.cur)
       end
     else
       if ImGui.Selectable(ctx, " ##fc"..ci, false, fc_flags) then
@@ -430,35 +466,43 @@ function FUNC.draw_cue_table()
     FUNC.cell_post(ci, c, false)
 
     -- Col 1: Cue #
-    ImGui.TableNextColumn(ctx)
+    next_col()
     FUNC.nav_check(ci, 1)
     FUNC.draw_click_cell(ci, "cue_number", c.cue_number ~= "" and c.cue_number or " ", c.cue_number)
     FUNC.nav_track(1)
 
     -- Col 2: Type
-    ImGui.TableNextColumn(ctx)
-    FUNC.nav_check(ci, 2)
-    -- v2：靠左 + 依層級縮排；群組 = ›/⌄ + 色塊 + 淡色字，其他 = 彩色圖示 + 淡色字
-    -- v2: left-aligned, indented by depth; group = chevron + color chip + dim word, others = colored icon + dim word
+    next_col()
+    -- 一行排好：[收合箭頭] [色塊/圖示（左鍵換色）] [類型字]，全部同一行高、垂直置中
+    -- one line: [chevron] [swatch/icon, left-click = color] [type word], all on the same line height
     local TYPE_ICON = {PLAY="play", STOP="stop", PAUSE="pause", FADE="fade", MIDI="note"}
     local type_txt = ((TYPE_SHORT[c.type] or c.type):gsub("^[^%a]+", ""))
     local t_isz, t_igap = FUNC.sz(10), FUNC.sz(6)
-    local cell_x = ImGui.GetCursorPosX(ctx)
-    local chev_w = FUNC.sz(14)                                  -- 收合箭頭欄位 -- chevron slot
+    local chev_w = FUNC.sz(14)
     local depth = FUNC.cue_depth(c) or 0
-    local lead = chev_w + depth * FUNC.sz(14)                   -- 子層往右縮 -- children indent per level
-    ImGui.SetCursorPosX(ctx, cell_x + lead + t_isz + t_igap)
+    local t_dl = ImGui.GetWindowDrawList(ctx)
+    local icy = ROW_Y0 + ROW_H * 0.5
+    ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + depth * FUNC.sz(14))  -- 子層往右縮 -- indent per level
+    local chx = ImGui.GetCursorScreenPos(ctx)
+    if c.type == "GROUP" then
+      if ImGui.InvisibleButton(ctx, "##tchev"..ci, chev_w, LINE_H) then collapsed_groups[c.id] = not collapsed_groups[c.id] end
+    else
+      ImGui.Dummy(ctx, chev_w, LINE_H)
+    end
+    ImGui.SameLine(ctx, 0, 0)
+    local swx = ImGui.GetCursorScreenPos(ctx)
+    if ImGui.InvisibleButton(ctx, "##tsw"..ci, t_isz + t_igap, LINE_H) then ImGui.OpenPopup(ctx, "cuecol"..ci) end
+    local sw_hov = ImGui.IsItemHovered(ctx)
+    if sw_hov then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand()); ImGui.SetTooltip(ctx, "Cue color") end
+    ImGui.SameLine(ctx, 0, 0)
+    FUNC.nav_check(ci, 2)  -- 鍵盤導覽落在類型字上 -- keyboard nav lands on the type word
     ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.dim)
     ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-    ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), c.type == "GROUP" and FUNC.rgba(255,255,255,15) or 0)
+    ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
     ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
     local t_clicked = ImGui.Selectable(ctx, type_txt.."##tp"..ci, false, c.type ~= "GROUP" and ImGui.SelectableFlags_AllowDoubleClick() or 0)
     ImGui.PopStyleColor(ctx, 4)
-    local ix1, iy1 = ImGui.GetItemRectMin(ctx)
-    local _, iy2 = ImGui.GetItemRectMax(ctx)
-    local icy = (iy1 + iy2) / 2
-    local icx = ix1 - t_igap - t_isz / 2
-    local t_dl = ImGui.GetWindowDrawList(ctx)
+    local icx = swx + t_isz / 2
     if c.type == "GROUP" then
       if t_clicked then collapsed_groups[c.id] = not collapsed_groups[c.id] end
       local gcol = (FUNC.get_grp_color(c.id) & 0xFFFFFF00) | 0xFF
@@ -466,32 +510,35 @@ function FUNC.draw_cue_table()
         local v = FUNC.vivid((gcol >> 8) & 0xFFFFFF)
         gcol = (v << 8) | 0xFF
       end
-      local cell_sx = ix1 - (lead + t_isz + t_igap)
-      FUNC.icon(t_dl, collapsed_groups[c.id] and "right" or "down", cell_sx + chev_w / 2, icy, FUNC.sz(9), FUNC.dim_c(C.dim))
+      FUNC.icon(t_dl, collapsed_groups[c.id] and "right" or "down", chx + chev_w / 2, icy, FUNC.sz(9), FUNC.dim_c(C.dim))
       local cs = FUNC.sz(9)
       ImGui.DrawList_AddRectFilled(t_dl, icx - cs/2, icy - cs/2, icx + cs/2, icy + cs/2, FUNC.dim_c(gcol), FUNC.sz(2.5))
+      if sw_hov then ImGui.DrawList_AddRect(t_dl, icx - cs/2 - 2, icy - cs/2 - 2, icx + cs/2 + 2, icy + cs/2 + 2, FUNC.dim_c(C.text), FUNC.sz(3), 0, 1) end
     else
       if t_clicked and FUNC.try_dbl("tp"..ci) then FUNC.open_edit() end
-      if TYPE_ICON[c.type] then FUNC.icon(t_dl, TYPE_ICON[c.type], icx, icy, t_isz, FUNC.dim_c(TYPE_COL[c.type] or C.text)) end
+      local own = (c.cue_color and c.cue_color > 0) and FUNC.col2im(FUNC.vivid(c.cue_color)) or nil
+      if TYPE_ICON[c.type] then FUNC.icon(t_dl, TYPE_ICON[c.type], icx, icy, t_isz, FUNC.dim_c(own or TYPE_COL[c.type] or C.text)) end
+      if sw_hov then ImGui.DrawList_AddRect(t_dl, icx - t_isz/2 - 2, icy - t_isz/2 - 2, icx + t_isz/2 + 2, icy + t_isz/2 + 2, FUNC.dim_c(C.line2), FUNC.sz(3), 0, 1) end
     end
     FUNC.cell_post(ci, c, false)
     FUNC.nav_track(2)
+    FUNC.cue_color_popup(ci, c)  -- 放在 cell_post 後，不干擾這格的點選判定 -- after cell_post so it doesn't hijack the last-item click test
 
     -- Col 3: Name（過長hover 1秒後跑馬燈）-- marquee after 1s hover if truncated
-    ImGui.TableNextColumn(ctx)
+    next_col()
     FUNC.nav_check(ci, 3)
     if not FUNC.draw_ie(ci, "name") then
       local nd = c.name ~= "" and c.name or "(unnamed)"
       local nc = c.name ~= "" and C.text or C.muted
       local nm_cw = ImGui.GetContentRegionAvail(ctx)
       local nm_sx, nm_sy = ImGui.GetCursorScreenPos(ctx)
-      local nm_h = FUNC.sz(20)
+      local nm_h = LINE_H
       local nm_tw = ImGui.CalcTextSize(ctx, nd, 0, 0)
       local nm_truncated = nm_tw > nm_cw - FUNC.sz(4)
       -- 透明Selectable處理選取+點擊+拖曳 -- invisible Selectable for select/click/drag
       ImGui.PushStyleColor(ctx, ImGui.Col_Text(), 0)  -- 隱藏Selectable自身文字 -- hide Selectable text
       ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-      ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+      ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
       ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
       if ImGui.Selectable(ctx, nd.."##nm"..ci, FUNC.is_sel(ci), ImGui.SelectableFlags_AllowDoubleClick()) then
         if FUNC.try_dbl("nm"..ci) then FUNC.start_ie(ci, "name", c.name) end
@@ -515,7 +562,7 @@ function FUNC.draw_cue_table()
       local nm_dl = ImGui.GetWindowDrawList(ctx)
       local nm_pad = FUNC.sz(2)
       local nm_fs = ImGui.GetFontSize(ctx)
-      local nm_font = (c.type == "GROUP") and FONT_B or FONT  -- 群組名稱粗體 -- bold group names
+      local nm_font = FONT_B  -- 名稱一律粗體（Andy：全部粗比較好看）-- all names bold
       local function nm_text(x, y, s) ImGui.DrawList_AddTextEx(nm_dl, nm_font, nm_fs, x, y, nc, s) end
       local _, nm_th = ImGui.CalcTextSize(ctx, "Ay", 0, 0)  -- 用固定字串測量文字高度 -- measure text height
       local nm_ty = nm_sy + math.floor((nm_h - nm_th) * 0.5)  -- 垂直置中 -- vertical center
@@ -543,8 +590,9 @@ function FUNC.draw_cue_table()
     FUNC.nav_track(3)
 
     -- Col 4: Target
-    ImGui.TableNextColumn(ctx)
+    next_col()
     FUNC.nav_check(ci, 4)
+    if c.type ~= "GROUP" then ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) - CELL_OY) end  -- 下拉框自己撐滿格高 -- combos fill the cell height themselves
     if c.type == "PLAY" then
       ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg(), C.field)
       ImGui.PushStyleColor(ctx, ImGui.Col_FrameBgHovered(), C.btn)
@@ -553,6 +601,7 @@ function FUNC.draw_cue_table()
       local dd_max_h = ImGui.GetTextLineHeightWithSpacing(ctx) * DD_POPUP_ROWS + FUNC.sz(8)
       ImGui.SetNextWindowSizeConstraints(ctx, FUNC.sz(DD_POPUP_W), 0, FUNC.sz(DD_POPUP_W), dd_max_h)
       -- v2：不用大方塊箭頭，改畫細 ⌄ -- v2: thin chevron instead of the boxed arrow
+      ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding(), FPX, CELL_OY)
       local _cb_dl = ImGui.GetWindowDrawList(ctx); local _cbx, _cby = ImGui.GetCursorScreenPos(ctx); local _cbw = ImGui.GetContentRegionAvail(ctx)
       local _cb_open = ImGui.BeginCombo(ctx, "##trk"..ci, trk_label, ImGui.ComboFlags_NoArrowButton())
       FUNC.icon(_cb_dl, "down", _cbx + _cbw - FUNC.sz(9), _cby + ImGui.GetFrameHeight(ctx) / 2, FUNC.sz(8), FUNC.dim_c(C.dim))
@@ -584,6 +633,7 @@ function FUNC.draw_cue_table()
             {speed = FUNC.sz(DD_MARQUEE_SPEED), delay = 0.3, gap = 16})
           if is_cur and just_opened then ImGui.SetScrollHereY(ctx, 0.0) end
         end; ImGui.EndCombo(ctx) end
+      ImGui.PopStyleVar(ctx)
       ImGui.PopStyleColor(ctx, 2)
       FUNC.target_drag_src(ci, c)
       FUNC.cell_post(ci, c, true)
@@ -602,12 +652,12 @@ function FUNC.draw_cue_table()
         end
       end
       local cw_t = ImGui.GetContentRegionAvail(ctx)
-      local gt_rh = FUNC.sz(22)
+      local gt_rh = LINE_H
       local gt_sx, gt_sy = ImGui.GetCursorScreenPos(ctx)
       -- 透明Selectable處理互動 -- transparent Selectable for interaction
       ImGui.PushStyleColor(ctx, ImGui.Col_Text(), 0)
       ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-      ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+      ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
       ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
       ImGui.Selectable(ctx, "##tg"..ci, false)
       ImGui.PopStyleColor(ctx, 4)
@@ -652,6 +702,7 @@ function FUNC.draw_cue_table()
       local dd_max_h = ImGui.GetTextLineHeightWithSpacing(ctx) * DD_POPUP_ROWS + FUNC.sz(8)
       ImGui.SetNextWindowSizeConstraints(ctx, FUNC.sz(DD_POPUP_W), 0, FUNC.sz(DD_POPUP_W), dd_max_h)
       -- v2：不用大方塊箭頭，改畫細 ⌄ -- v2: thin chevron instead of the boxed arrow
+      ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding(), FPX, CELL_OY)
       local _cb_dl = ImGui.GetWindowDrawList(ctx); local _cbx, _cby = ImGui.GetCursorScreenPos(ctx); local _cbw = ImGui.GetContentRegionAvail(ctx)
       local _cb_open = ImGui.BeginCombo(ctx, "##midi_trk"..ci, mt_label, ImGui.ComboFlags_NoArrowButton())
       FUNC.icon(_cb_dl, "down", _cbx + _cbw - FUNC.sz(9), _cby + ImGui.GetFrameHeight(ctx) / 2, FUNC.sz(8), FUNC.dim_c(C.dim))
@@ -682,6 +733,7 @@ function FUNC.draw_cue_table()
         end
         ImGui.EndCombo(ctx)
       end
+      ImGui.PopStyleVar(ctx)
       ImGui.PopStyleColor(ctx, 2)
       FUNC.target_drag_src(ci, c)
       FUNC.cell_post(ci, c, true)
@@ -692,6 +744,7 @@ function FUNC.draw_cue_table()
       local dd_max_h = ImGui.GetTextLineHeightWithSpacing(ctx) * DD_POPUP_ROWS + FUNC.sz(8)
       ImGui.SetNextWindowSizeConstraints(ctx, FUNC.sz(DD_POPUP_W), 0, FUNC.sz(DD_POPUP_W), dd_max_h)
       -- v2：不用大方塊箭頭，改畫細 ⌄ -- v2: thin chevron instead of the boxed arrow
+      ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding(), FPX, CELL_OY)
       local _cb_dl = ImGui.GetWindowDrawList(ctx); local _cbx, _cby = ImGui.GetCursorScreenPos(ctx); local _cbw = ImGui.GetContentRegionAvail(ctx)
       local _cb_open = ImGui.BeginCombo(ctx, "##tgt"..ci, FUNC.target_label(c), ImGui.ComboFlags_NoArrowButton())
       FUNC.icon(_cb_dl, "down", _cbx + _cbw - FUNC.sz(9), _cby + ImGui.GetFrameHeight(ctx) / 2, FUNC.sz(8), FUNC.dim_c(C.dim))
@@ -745,6 +798,7 @@ function FUNC.draw_cue_table()
             if is_cur and just_opened then ImGui.SetScrollHereY(ctx, 0.0) end
           end
         end; ImGui.EndCombo(ctx) end
+      ImGui.PopStyleVar(ctx)
       ImGui.PopStyleColor(ctx, 2)
       -- hover target column時記錄target ID用於高亮 -- track hover for highlight
       if ImGui.IsItemHovered(ctx) and c.target_cue_id ~= "" then target_hover_id = c.target_cue_id end
@@ -754,8 +808,7 @@ function FUNC.draw_cue_table()
     FUNC.nav_track(4)
 
     -- Col 5: Volume
-    ImGui.TableNextColumn(ctx)
-    ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) + text_oy + grp_extra_oy)
+    next_col()
     FUNC.nav_check(ci, 5)
     do
       ImGui.PushFont(ctx, FONT_MONO, FUNC.sz(13))
@@ -766,7 +819,7 @@ function FUNC.draw_cue_table()
         local tw5,_ = ImGui.CalcTextSize(ctx, vtxt, 0, 0)
         ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, (cw5 - tw5) * 0.5))
         ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
         ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
         ImGui.Selectable(ctx, vtxt.."##vol"..ci, false)
         ImGui.PopStyleColor(ctx, 3)
@@ -801,8 +854,7 @@ function FUNC.draw_cue_table()
     FUNC.nav_track(5)
 
     -- Col 6: Pre-Wait
-    ImGui.TableNextColumn(ctx)
-    ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) + text_oy + grp_extra_oy)
+    next_col()
     FUNC.nav_check(ci, 6)
     local pp = FUNC.timer_prog(ci, TIMER.PRE)
     if pp then
@@ -816,17 +868,17 @@ function FUNC.draw_cue_table()
       else
         pw_text = FUNC.fmt_t(FUNC.timer_rem(ci, TIMER.PRE))
       end
-      FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw6+FUNC.sz(6), FUNC.sz(23), 1-pp, C.p_wait, pw_text, true)
+      FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw6+CPX*2, ROW_H, 1-pp, C.p_wait, pw_text, true)
       if c.pre_wait_mode == "bpm" and c.pre_bpm_val > 0 then
         local elapsed = pp * c.pre_wait
         local beat_period = 60 / c.pre_bpm_val
         local beat_phase = (elapsed % beat_period) / beat_period
         local flash = math.exp(-beat_phase * 3.5)
         local ba = math.floor(60 + 195 * flash)
-        ImGui.DrawList_AddRect(dl, sx-FUNC.sz(4), sy-FUNC.sz(2), sx+cw6+FUNC.sz(4), sy+FUNC.sz(23),
+        ImGui.DrawList_AddRect(dl, sx-CPX+1, ROW_Y0+1, sx+cw6+CPX-1, ROW_Y0+ROW_H-1,
           (C.p_wait & 0xFFFFFF00) | ba, 3, 0, FUNC.sz(1) + FUNC.sz(3) * flash)
       end
-      ImGui.InvisibleButton(ctx, "##pw_pb"..ci, cw6, FUNC.sz(18))
+      ImGui.InvisibleButton(ctx, "##pw_pb"..ci, cw6, LINE_H)
       FUNC.cell_post(ci, c, false)
     else
       ImGui.PushFont(ctx, FONT_MONO, FUNC.sz(13))
@@ -846,7 +898,7 @@ function FUNC.draw_cue_table()
         local tw6i,_ = ImGui.CalcTextSize(ctx, pw_d, 0, 0)
         ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, (cw6i - tw6i) * 0.5))
         ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
         ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
         ImGui.Selectable(ctx, pw_d.."##pw"..ci, false)
         ImGui.PopStyleColor(ctx, 3)
@@ -876,7 +928,7 @@ function FUNC.draw_cue_table()
     FUNC.nav_track(6)
 
     -- Col 7: Duration
-    ImGui.TableNextColumn(ctx)
+    next_col()
     FUNC.nav_check(ci, 7)
     local dur_drawn = false
     if c.type == "FADE" then
@@ -889,8 +941,8 @@ function FUNC.draw_cue_table()
           local b = math.floor(20 + 20 * wave)
           local sx,sy = ImGui.GetCursorScreenPos(ctx)
           local cw7 = ImGui.GetContentRegionAvail(ctx)
-          FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw7+FUNC.sz(6), FUNC.sz(23), 1, FUNC.rgba(r,g,b), "cancel", true)
-          ImGui.InvisibleButton(ctx, "##cdur"..ci, cw7, FUNC.sz(18))
+          FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw7+CPX*2, ROW_H, 1, FUNC.rgba(r,g,b), "cancel", true)
+          ImGui.InvisibleButton(ctx, "##cdur"..ci, cw7, LINE_H)
           if ImGui.IsItemClicked(ctx) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
           FUNC.cell_post(ci, c, false); dur_drawn = true
         else cancelled_fades[c.id] = nil end
@@ -907,8 +959,8 @@ function FUNC.draw_cue_table()
         else
           fp_text = FUNC.fmt_t(elapsed).."/"..FUNC.fmt_t(c.fade_time)
         end
-        FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw7+FUNC.sz(6), FUNC.sz(23), fp, C.p_fade, fp_text)
-        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, FUNC.sz(18))
+        FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw7+CPX*2, ROW_H, fp, C.p_fade, fp_text)
+        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, LINE_H)
         if ImGui.IsItemClicked(ctx) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
         FUNC.cell_post(ci, c, false); dur_drawn = true
       elseif (not dur_drawn) and not FUNC.draw_ie(ci, "fade_time") then
@@ -927,7 +979,7 @@ function FUNC.draw_cue_table()
         local tw_ft,_ = ImGui.CalcTextSize(ctx, ft_txt, 0, 0)
         ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, cw_ft - tw_ft - 4))
         ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
         ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
         ImGui.Selectable(ctx, ft_txt.."##ft"..ci, false)
         ImGui.PopStyleColor(ctx, 3)
@@ -965,9 +1017,9 @@ function FUNC.draw_cue_table()
         local fp = FUNC.clamp(1 - ce / sk.dur, 0, 1)
         local sx,sy = ImGui.GetCursorScreenPos(ctx)
         local cw7 = ImGui.GetContentRegionAvail(ctx)
-        FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw7+FUNC.sz(6), FUNC.sz(23), fp, FUNC.rgba(r,g,b),
+        FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw7+CPX*2, ROW_H, fp, FUNC.rgba(r,g,b),
           "kill "..FUNC.fmt_t(math.max(0, sk.dur - ce)), true)
-        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, FUNC.sz(18))
+        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, LINE_H)
         if ImGui.IsItemClicked(ctx) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
         FUNC.cell_post(ci, c, false); dur_drawn = true
       elseif FUNC.is_cue_paused(c) then
@@ -976,9 +1028,9 @@ function FUNC.draw_cue_table()
           local dur = c.eff_dur > 0 and c.eff_dur or c.total_dur
           local sx,sy = ImGui.GetCursorScreenPos(ctx)
           local cw7 = ImGui.GetContentRegionAvail(ctx)
-          FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw7+FUNC.sz(6), FUNC.sz(23), dur>0 and ps.elapsed/dur or 0, C.t_pause,
+          FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw7+CPX*2, ROW_H, dur>0 and ps.elapsed/dur or 0, C.t_pause,
             "|| "..FUNC.fmt_t(ps.elapsed).."/"..FUNC.fmt_t(dur))
-          ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, FUNC.sz(18))
+          ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, LINE_H)
           if ImGui.IsItemClicked(ctx) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
           FUNC.cell_post(ci, c, false); dur_drawn = true
         end
@@ -989,8 +1041,8 @@ function FUNC.draw_cue_table()
           elapsed = math.min(elapsed, dur)
           local sx,sy = ImGui.GetCursorScreenPos(ctx)
           local cw7 = ImGui.GetContentRegionAvail(ctx)
-          FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw7+FUNC.sz(6), FUNC.sz(23), FUNC.clamp(elapsed/dur, 0, 1), C.p_play, FUNC.fmt_t(elapsed).."/"..FUNC.fmt_t(dur))
-          ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, FUNC.sz(18))
+          FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw7+CPX*2, ROW_H, FUNC.clamp(elapsed/dur, 0, 1), C.p_play, FUNC.fmt_t(elapsed).."/"..FUNC.fmt_t(dur))
+          ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, LINE_H)
           if ImGui.IsItemClicked(ctx) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
           FUNC.cell_post(ci, c, false)
           dur_drawn = true
@@ -1019,7 +1071,7 @@ function FUNC.draw_cue_table()
         -- duration空白處單擊選cue：用全寬InvisibleButton + DrawList右對齊文字
         local cw_du = ImGui.GetContentRegionAvail(ctx)
         if cw_du < 1 then cw_du = 1 end
-        ImGui.InvisibleButton(ctx, "##du_ib"..ci, cw_du, FUNC.sz(20))
+        ImGui.InvisibleButton(ctx, "##du_ib"..ci, cw_du, LINE_H)
         if ImGui.IsItemClicked(ctx, ImGui.MouseButton_Left()) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
         FUNC.cell_post(ci, c, false)
         local dx1, dy1 = ImGui.GetItemRectMin(ctx)
@@ -1044,9 +1096,9 @@ function FUNC.draw_cue_table()
         local fp = FUNC.clamp(1 - ce / sk.dur, 0, 1)
         local sx, sy = ImGui.GetCursorScreenPos(ctx)
         local cw7 = ImGui.GetContentRegionAvail(ctx)
-        FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw7+FUNC.sz(6), FUNC.sz(23), fp, FUNC.rgba(r,g,b),
+        FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw7+CPX*2, ROW_H, fp, FUNC.rgba(r,g,b),
           "kill "..FUNC.fmt_t(math.max(0, sk.dur - ce)), true)
-        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, FUNC.sz(18))
+        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, LINE_H)
         if ImGui.IsItemClicked(ctx) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
         FUNC.cell_post(ci, c, false); dur_drawn = true
         goto skip_group_dur_block
@@ -1107,9 +1159,9 @@ function FUNC.draw_cue_table()
         if not any_paused then all_paused = false end  -- 沒有任何暫停就不算全暫停 -- no pause = not all paused
         local bar_col = any_paused and C.t_pause or C.p_play
         local g_prefix = all_paused and "|| " or (any_paused and "|| " or "")  -- 有任何child暫停就顯示pause icon -- show pause icon if any child paused
-        FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw7+FUNC.sz(6), FUNC.sz(23), frac,
+        FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw7+CPX*2, ROW_H, frac,
           bar_col, g_prefix..FUNC.fmt_t(g_elapsed).."/"..FUNC.fmt_t(gdur))
-        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, FUNC.sz(18))
+        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, LINE_H)
         if ImGui.IsItemClicked(ctx) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
         FUNC.cell_post(ci, c, false)
         dur_drawn = true
@@ -1118,7 +1170,7 @@ function FUNC.draw_cue_table()
         local gtxt = gdur > 0 and FUNC.fmt_t(gdur) or "--"
         -- GROUP duration空白處單擊選cue：全寬InvisibleButton + DrawList
         local cw_gd = ImGui.GetContentRegionAvail(ctx)
-        ImGui.InvisibleButton(ctx, "##du_ib"..ci, cw_gd, FUNC.sz(20))
+        ImGui.InvisibleButton(ctx, "##du_ib"..ci, cw_gd, LINE_H)
         if ImGui.IsItemClicked(ctx, ImGui.MouseButton_Left()) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
         FUNC.cell_post(ci, c, false)
         local gx1, gy1 = ImGui.GetItemRectMin(ctx)
@@ -1143,9 +1195,9 @@ function FUNC.draw_cue_table()
         local fp = FUNC.clamp(1 - ce / sk.dur, 0, 1)
         local sx, sy = ImGui.GetCursorScreenPos(ctx)
         local cw7 = ImGui.GetContentRegionAvail(ctx)
-        FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw7+FUNC.sz(6), FUNC.sz(23), fp, FUNC.rgba(r,g,b),
+        FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw7+CPX*2, ROW_H, fp, FUNC.rgba(r,g,b),
           "kill "..FUNC.fmt_t(math.max(0, sk.dur - ce)), true)
-        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, FUNC.sz(18))
+        ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, LINE_H)
         if ImGui.IsItemClicked(ctx) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
         FUNC.cell_post(ci, c, false)
         dur_drawn = true
@@ -1158,7 +1210,7 @@ function FUNC.draw_cue_table()
           local fp = FUNC.clamp(elapsed / c.eff_dur, 0, 1)
           local sx, sy = ImGui.GetCursorScreenPos(ctx)
           local cw7 = ImGui.GetContentRegionAvail(ctx)
-          FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw7+FUNC.sz(6), FUNC.sz(23), fp, TYPE_COL.MIDI,
+          FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw7+CPX*2, ROW_H, fp, TYPE_COL.MIDI,
             FUNC.fmt_t(elapsed).."/"..FUNC.fmt_t(c.eff_dur))
           local mbpm = c.midi_bpm or 120
           if mbpm > 0 then
@@ -1166,15 +1218,15 @@ function FUNC.draw_cue_table()
             local beat_phase = (elapsed % beat_period) / beat_period
             local flash = math.exp(-beat_phase * 6)
             local ba = math.floor(40 + 215 * flash)
-            ImGui.DrawList_AddRect(dl, sx-FUNC.sz(4), sy-FUNC.sz(2), sx+cw7+FUNC.sz(4), sy+FUNC.sz(23),
+            ImGui.DrawList_AddRect(dl, sx-CPX+1, ROW_Y0+1, sx+cw7+CPX-1, ROW_Y0+ROW_H-1,
               (TYPE_COL.MIDI & 0xFFFFFF00) | ba, 3, 0, FUNC.sz(1) + FUNC.sz(3) * flash)
           end
-          ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, FUNC.sz(18))
+          ImGui.InvisibleButton(ctx, "##dur_pb"..ci, cw7, LINE_H)
           FUNC.cell_post(ci, c, false)
         else
           local dtxt = FUNC.fmt_t(c.midi_duration or 0.5)
           local cw_du = ImGui.GetContentRegionAvail(ctx)
-          ImGui.InvisibleButton(ctx, "##du_ib"..ci, cw_du, FUNC.sz(20))
+          ImGui.InvisibleButton(ctx, "##du_ib"..ci, cw_du, LINE_H)
           if ImGui.IsItemClicked(ctx, ImGui.MouseButton_Left()) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
           FUNC.cell_post(ci, c, false)
           local dx1, dy1 = ImGui.GetItemRectMin(ctx)
@@ -1191,7 +1243,7 @@ function FUNC.draw_cue_table()
     if not dur_drawn then
       -- duration fallback空白處單擊選cue：全寬InvisibleButton + DrawList
       local cw_du2 = ImGui.GetContentRegionAvail(ctx)
-      ImGui.InvisibleButton(ctx, "##du_ib"..ci, cw_du2, FUNC.sz(20))
+      ImGui.InvisibleButton(ctx, "##du_ib"..ci, cw_du2, LINE_H)
       if ImGui.IsItemClicked(ctx, ImGui.MouseButton_Left()) and FUNC.try_dbl("du"..ci) then FUNC.open_edit() end
       FUNC.cell_post(ci, c, false)
       local fx1, fy1 = ImGui.GetItemRectMin(ctx)
@@ -1204,8 +1256,7 @@ function FUNC.draw_cue_table()
     FUNC.nav_track(7)
 
     -- Col 8: Post-Wait
-    ImGui.TableNextColumn(ctx)
-    ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) + text_oy + grp_extra_oy)
+    next_col()
     FUNC.nav_check(ci, 8)
     local pt = FUNC.timer_prog(ci, TIMER.POST)
     if pt then
@@ -1219,17 +1270,17 @@ function FUNC.draw_cue_table()
       else
         ptw_text = FUNC.fmt_t(FUNC.timer_rem(ci, TIMER.POST))
       end
-      FUNC.draw_pbar(dl, sx-FUNC.sz(3), sy-FUNC.sz(1), cw8+FUNC.sz(6), FUNC.sz(23), pt, C.p_ptw, ptw_text, true)
+      FUNC.draw_pbar(dl, sx-CPX, ROW_Y0, cw8+CPX*2, ROW_H, pt, C.p_ptw, ptw_text, true)
       if c.post_wait_mode == "bpm" and c.post_bpm_val > 0 then
         local elapsed = pt * c.post_wait
         local beat_period = 60 / c.post_bpm_val
         local beat_phase = (elapsed % beat_period) / beat_period
         local flash = math.exp(-beat_phase * 3.5)
         local ba = math.floor(60 + 195 * flash)
-        ImGui.DrawList_AddRect(dl, sx-FUNC.sz(4), sy-FUNC.sz(2), sx+cw8+FUNC.sz(4), sy+FUNC.sz(23),
+        ImGui.DrawList_AddRect(dl, sx-CPX+1, ROW_Y0+1, sx+cw8+CPX-1, ROW_Y0+ROW_H-1,
           (C.p_ptw & 0xFFFFFF00) | ba, 3, 0, FUNC.sz(1) + FUNC.sz(3) * flash)
       end
-      ImGui.InvisibleButton(ctx, "##pw_pb2"..ci, cw8, FUNC.sz(18))
+      ImGui.InvisibleButton(ctx, "##pw_pb2"..ci, cw8, LINE_H)
       FUNC.cell_post(ci, c, false)
     else
       ImGui.PushFont(ctx, FONT_MONO, FUNC.sz(13))
@@ -1249,7 +1300,7 @@ function FUNC.draw_cue_table()
         local tw8i,_ = ImGui.CalcTextSize(ctx, ptw_d, 0, 0)
         ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, (cw8i - tw8i) * 0.5))
         ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
         ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
         ImGui.Selectable(ctx, ptw_d.."##ptw"..ci, false)
         ImGui.PopStyleColor(ctx, 3)
@@ -1279,27 +1330,25 @@ function FUNC.draw_cue_table()
     FUNC.nav_track(8)
 
     -- Col 9: Follow^
-    ImGui.TableNextColumn(ctx)
+    next_col()
     local cw10 = ImGui.GetContentRegionAvail(ctx)
     ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, (cw10 - FUNC.sz(14)) * 0.5))
     FUNC.nav_check(ci, 9)
-    local af_ch, af_nv = FUNC.ui_check("##af"..ci, c.auto_go)
-    if af_ch then c.auto_go = af_nv; FUNC.save_cues() end
+    FUNC.ui_check("##af"..ci, paint_show("auto_go", c), nil, LINE_H)
     FUNC.nav_track(9)
-    FUNC.cell_post(ci, c, false)
+    paint_box("auto_go", ci, c, ROW_Y0, ROW_H, not c.auto_go)
 
     -- Col 10: Kill^
-    ImGui.TableNextColumn(ctx)
+    next_col()
     local cw11 = ImGui.GetContentRegionAvail(ctx)
     ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, (cw11 - FUNC.sz(14)) * 0.5))
     FUNC.nav_check(ci, 10)
-    local ka_ch, ka_nv = FUNC.ui_check("##ka"..ci, c.kill_above)
-    if ka_ch then c.kill_above = ka_nv; FUNC.save_cues() end
+    FUNC.ui_kill("##ka"..ci, paint_show("kill_above", c), LINE_H)
     FUNC.nav_track(10)
-    FUNC.cell_post(ci, c, false)
+    paint_box("kill_above", ci, c, ROW_Y0, ROW_H, FUNC.kill_next(c.kill_above))
 
     -- Col 11: Loop
-    ImGui.TableNextColumn(ctx)
+    next_col()
     FUNC.nav_check(ci, 11)
     if c.type == "PLAY" or c.type == "GROUP" or c.type == "MIDI" then
       -- 播放中有限次loop：顯示剩餘次數（mono字體）；無限次維持勾勾
@@ -1321,7 +1370,7 @@ function FUNC.draw_cue_table()
         ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, (cw_lp - tw_lp) * 0.5))
         ImGui.PushStyleColor(ctx, ImGui.Col_Text(), lp_col)
         ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+        ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
         ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
         ImGui.Selectable(ctx, rem_txt.."##lp"..ci, false)
         ImGui.PopStyleColor(ctx, 4)
@@ -1330,17 +1379,8 @@ function FUNC.draw_cue_table()
       else
         local cw_lp = ImGui.GetContentRegionAvail(ctx)
         ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, (cw_lp - FUNC.sz(14)) * 0.5))
-        local lp_ch, lp_nv = FUNC.ui_check("##lp"..ci, c.loop)
-        if lp_ch then
-          c.loop = lp_nv
-          if c.type == "GROUP" then
-            for _, ch in ipairs(c.children or {}) do
-              if ch >= 1 and ch <= #cues and (cues[ch].type == "PLAY" or cues[ch].type == "MIDI") then cues[ch].loop = lp_nv end
-            end
-          end
-          FUNC.save_cues()
-        end
-        FUNC.cell_post(ci, c, false)
+        FUNC.ui_check("##lp"..ci, paint_show("loop", c), nil, LINE_H)
+        paint_box("loop", ci, c, ROW_Y0, ROW_H, not c.loop)
       end
     else
       FUNC.cell_sel(ci, c, " ", "lp")
@@ -1348,23 +1388,31 @@ function FUNC.draw_cue_table()
     FUNC.nav_track(11)
 
     -- Col 12: Notes
-    ImGui.TableNextColumn(ctx)
+    next_col()
     FUNC.nav_check(ci, 12)
     if not FUNC.draw_ie(ci, "notes") then
       local nd2 = c.notes ~= "" and c.notes:gsub("\n", " ") or ""
       local nc2 = c.notes ~= "" and C.text or C.muted
       ImGui.PushStyleColor(ctx, ImGui.Col_Text(), nc2)
       ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-      ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+      ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
       ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
       if ImGui.Selectable(ctx, (nd2 ~= "" and nd2 or " ").."##nt"..ci, false, ImGui.SelectableFlags_AllowDoubleClick()) then
-        if FUNC.try_dbl("nt"..ci) then FUNC.start_ie(ci, "notes", c.notes) end
+        if FUNC.try_dbl("nt"..ci) then FUNC.notes_edit_row(ci, ROW_Y0, (ImGui.GetItemRectMin(ctx))) end
       end
       ImGui.PopStyleColor(ctx, 4)
       FUNC.cell_post(ci, c, false)
     end
     FUNC.nav_track(12)
 
+    -- 整列 hover：用列幾何判斷，整列同一塊高亮（取代每格各自的 hover 框）
+    -- whole-row hover from the row geometry: one aligned highlight instead of per-cell boxes
+    if not rc and not c._broken and ImGui.IsWindowHovered(ctx) then
+      local hmx, hmy = ImGui.GetMousePos(ctx)
+      if hmy >= ROW_Y0 and hmy < ROW_Y0 + ROW_H and hmx >= tbl.x1 and hmx <= tbl.x2 then
+        ImGui.TableSetBgColor(ctx, ImGui.TableBgTarget_RowBg1(), C.row_hov)
+      end
+    end
     local _, ry2 = ImGui.GetCursorScreenPos(ctx)
     if tbl.row_screen[ci] then tbl.row_screen[ci].y_bot = ry2 end
     FUNC.draw_row_menu(ci, c)
@@ -1372,7 +1420,9 @@ function FUNC.draw_cue_table()
     ::continue::
   end
 
+  paint_update()
   tbl.nav_row = -1
+  tbl.cell_oy = nil
   local _, body_ey = ImGui.GetCursorScreenPos(ctx)
   tbl.y2 = body_ey  -- body底部Y座標 -- bottom of table body
   ImGui.PopFont(ctx)
@@ -1732,8 +1782,7 @@ function FUNC.draw_cue_table()
 
   -- 全視窗dim遮罩：任一 popup 開啟皆覆蓋，alpha 緩升仿 ImGui ModalWindowDimBg 過渡
   -- full dim overlay with alpha fade-in matching ImGui's modal dim animation
-  local any_pop = popup.warn or popup.warn_missing or popup.fxe_missing
-              or popup.settings or popup.save or popup.load
+  local any_pop = popup.settings or popup.save or popup.load
               or popup.output_maps or popup.trim or popup.fade_edit
               or popup.sel_paste
   -- 完整對齊 ImGui ModalWindowDimBg：色 (204,204,204,89)，alpha 用 LinearSweep（rate=6.0/sec）

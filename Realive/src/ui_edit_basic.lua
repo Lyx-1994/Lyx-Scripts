@@ -49,7 +49,7 @@ function FUNC.draw_edit_section_basic(ectx, cw_s, ch_s)
         local spc = FUNC.sz(ELEM_SPC)
         local lpad = math.max(0, bas_pad - outer_pad)  -- 左padding扣掉外層已有的 -- left pad minus outer's contribution
         ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding(), 0, 0)  -- 0,0讓scrollbar貼邊，左右padding手動控制 -- 0,0 for flush scrollbar, manual padding
-        if ImGui.BeginChild(ctx, "##bas_fields", cw_s, ch_s) then
+        if FUNC.begin_scroll("##bas_fields", cw_s, ch_s) then
         if lpad > 0 then ImGui.Indent(ctx, lpad) end  -- 左邊padding（扣除外層）-- left padding (minus outer)
         ImGui.PushFont(ctx, FONT, FUNC.sz(13))
         ImGui.Dummy(ctx, 0, FUNC.sz(4))  -- 標題列與第一行元素間距 -- gap between header and first element
@@ -822,12 +822,12 @@ function FUNC.draw_edit_section_basic(ectx, cw_s, ch_s)
 
         -- ═══ Checkboxes: Auto-Go + Kill Above | Loop + HotKey ═══
         ImGui.Dummy(ctx, 0, spc/2); ImGui.Separator(ctx); ImGui.Dummy(ctx, 0, spc/2)
-        -- line 1: Auto-Go↑ + Kill Above↑（Kill Above對齊x2）
-        local afch, afnv = ImGui.Checkbox(ctx, "Auto-Go\226\135\161", c.auto_go)
+        -- line 1: Auto-Go↑ + Kill（Kill 對齊 x2）
+        local afch, afnv = FUNC.ui_check("##bas_autogo", c.auto_go, nil, nil, {label="Auto-Go⇡"})
         if afch then apply("auto_go", afnv) end
         if not bas_narrow then ImGui.SameLine(ctx, x2) else ImGui.SameLine(ctx, x_note) end
-        local ka_cx = ImGui.GetCursorPosX(ctx)  -- Kill Above cursor X（窄版HotKey對齊用）-- for narrow HotKey alignment
-        local kach, kanv = ImGui.Checkbox(ctx, "Kill Above\226\135\161", c.kill_above)
+        local ka_cx = ImGui.GetCursorPosX(ctx)  -- Kill cursor X（窄版HotKey對齊用）-- for narrow HotKey alignment
+        local kach, kanv = FUNC.ui_kill("##bas_kill", c.kill_above, nil, true)
         if kach then apply("kill_above", kanv) end
         -- line 2: Loop [count] + HotKey -- FADE cues hide Loop
         local any_play_or_grp = false
@@ -860,7 +860,7 @@ function FUNC.draw_edit_section_basic(ectx, cw_s, ch_s)
           end
         end
         if any_play_or_grp then
-          local lch, lnv = ImGui.Checkbox(ctx, "Loop", c.loop)
+          local lch, lnv = FUNC.ui_check("##bas_loop", c.loop, nil, nil, {label="Loop"})
           if lch then
             for _, si in ipairs(valid) do
               local sc = cues[si]

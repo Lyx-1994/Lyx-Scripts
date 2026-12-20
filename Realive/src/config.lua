@@ -29,6 +29,7 @@ prefs = {
   inf_db  = -72.0,
   edit_open=1,  -- edit panel開關記憶: 1=開, 0=關 -- edit panel state persistence
   edit_ratio=35,  -- edit panel高度比例(25~65, /100) -- edit panel height ratio (stored as int)
+  edit_px=0,      -- edit panel固定高度(px)，0=從edit_ratio換算 -- fixed edit panel height in px, 0 = derive from edit_ratio
   edit_sec_order=123,  -- section順序: 1=Basic,2=Notes,3=Waveform, e.g.123=預設 -- section order encoding
   edit_sec_basic=1,   -- Basic section展開: 1=開, 0=收合 -- Basic section expanded
   edit_sec_notes=1,   -- Notes section展開: 1=開, 0=收合 -- Notes section expanded
@@ -37,6 +38,8 @@ prefs = {
   edit_sec_rb=22,     -- (舊ratio，僅供遷移用) -- legacy ratio, migration only
   edit_sec_rn=18,     -- (舊ratio，僅供遷移用) -- legacy ratio, migration only
   edit_sec_rw=60,     -- (舊ratio，僅供遷移用) -- legacy ratio, migration only
+  wf_res=0,  -- 波形解析度: 0=Eco(條狀,省效能), 1=High(每像素) -- waveform resolution: 0=eco bars, 1=per-pixel
+  wheel_speed=100,  -- 滾輪速度 % -- wheel speed in percent
   wf_normalize=0,  -- 波形normalize: 0=關, 1=開 -- waveform visual normalize
   edit_vis_basic=1,  -- Basic標籤頁可見: 1=顯示, 0=隱藏 -- Basic tab visible
   edit_vis_notes=1,  -- Notes標籤頁可見: 1=顯示, 0=隱藏 -- Notes tab visible
@@ -56,7 +59,7 @@ prefs = {
 PROJ_PREF_KEYS = {
   master_vol=true, default_fade_time=true, soft_kill_time=true, wf_normalize=true,
   vol_min=true, vol_max=true, inf_db=true,
-  edit_open=true, edit_ratio=true, edit_sec_order=true,
+  edit_open=true, edit_ratio=true, edit_px=true, edit_sec_order=true,
   edit_sec_basic=true, edit_sec_notes=true, edit_sec_wf=true, edit_sec_route=true, edit_sec_meter=true,
   edit_sec_rb=true, edit_sec_rn=true, edit_sec_rw=true,
   edit_sec_wb=true, edit_sec_wn=true, edit_sec_ww=true, edit_sec_wr=true, edit_sec_wm=true,
@@ -130,6 +133,29 @@ THEME_V5 = {
 if prefs.theme_ver < 5 then
   for k, v in pairs(THEME_V5) do prefs[k] = v end
   prefs.theme_ver = 5
+  FUNC.save_prefs(false)
+end
+
+-- 內建主題：設計稿 A / B 調亮版（Preferences > Colors > Load 最上面兩個，不能刪）
+-- built-in themes: brighter versions of mockups A / B (top of Load list, not deletable)
+BUILTIN_THEMES = {
+  {name="A · Native Dark", data={
+    col_bg=0x001E1E21, col_panel=0x002A2A2E, col_header=0x002A2A2E, col_row=0x00232327, col_field=0x0018181B,
+    col_btn=0x003A3A3F, col_card=0x002B2B30, col_border=0x00434348, col_accent=0x00208A84, col_go=0x00208A84,
+    col_text=0x00EDEDEF, col_text_dim=0x009A9AA0, col_column_title=0x009A9AA0,
+    col_gold=0x00F5A623, col_danger=0x00D9472F, col_trim=0x00F5A623,
+    col_wf=0x0052BFB4, col_duration=0x0034B0A6, col_wf_bg=0x0018181B, col_prewait=0x00F5A623, col_postwait=0x00F5A623}},
+  {name="B · Deep Lagoon", data={
+    col_bg=0x0013282C, col_panel=0x001A353A, col_header=0x001A353A, col_row=0x00162E32, col_field=0x000E1F22,
+    col_btn=0x0023484D, col_card=0x001D3D42, col_border=0x00365459, col_accent=0x00178297, col_go=0x00178297,
+    col_text=0x00EEF2F2, col_text_dim=0x009DB2B4, col_column_title=0x009DB2B4,
+    col_gold=0x00F5A623, col_danger=0x00D9472F, col_trim=0x00F5A623,
+    col_wf=0x0052C4CE, col_duration=0x0034B0BA, col_wf_bg=0x000E1F22, col_prewait=0x00F5A623, col_postwait=0x00F5A623}},
+}
+-- v6：預設換成 B 調亮版（原本整體偏暗）-- v6: default becomes the brighter B
+if prefs.theme_ver < 6 then
+  for k, v in pairs(BUILTIN_THEMES[2].data) do prefs[k] = v end
+  prefs.theme_ver = 6
   FUNC.save_prefs(false)
 end
 
@@ -271,7 +297,11 @@ function FUNC.save_theme(name)
   for _, k in ipairs(THEME_KEYS) do
     if prefs[k] ~= nil then parts[#parts+1] = k .. "=" .. tostring(prefs[k]) end
   end
+  local ov = {}
+  for k in pairs(col_ovr or {}) do ov[#ov+1] = k end
+  if #ov > 0 then parts[#parts+1] = "__ovr=" .. table.concat(ov, ",") end  -- 手動覆寫清單一起存 -- overrides saved too
   reaper.SetExtState(THEME_SECTION, name, table.concat(parts, ";"), true)
+  FUNC.theme_set_state(name)
   local names = FUNC.get_theme_list()
   local found = false
   for _, n in ipairs(names) do if n == name then found = true; break end end
@@ -279,20 +309,102 @@ function FUNC.save_theme(name)
   reaper.SetExtState(THEME_SECTION, "__index__", table.concat(names, "\t"), true)  -- \t取代\n
 end
 function FUNC.load_theme(name)
+  for _, bt in ipairs(BUILTIN_THEMES) do
+    if bt.name == name then
+      for k, v in pairs(bt.data) do prefs[k] = v end
+      FUNC.theme_set_state(name, {})
+      FUNC.upd_colors(); FUNC.upd_types(); return
+    end
+  end
   local data = reaper.GetExtState(THEME_SECTION, name)
   if data == "" then return end
+  local ov = {}
   for k, v in data:gmatch("([%w_]+)=([^;]+)") do
-    if prefs[k] ~= nil then prefs[k] = tonumber(v) or prefs[k] end
+    if k == "__ovr" then for ok in v:gmatch("[%w_]+") do ov[ok] = true end
+    elseif prefs[k] ~= nil then prefs[k] = tonumber(v) or prefs[k] end
   end
+  FUNC.theme_set_state(name, ov)
   FUNC.upd_colors(); FUNC.upd_types()
 end
 function FUNC.delete_theme(name)
   reaper.DeleteExtState(THEME_SECTION, name, true)
+  if theme_cur == name then FUNC.theme_set_state("Custom") end  -- 刪掉正在用的 → 變成未存的 Custom -- deleting the active one leaves an unsaved Custom
   local names = FUNC.get_theme_list()
   local new = {}
   for _, n in ipairs(names) do if n ~= name then new[#new+1] = n end end
   reaper.SetExtState(THEME_SECTION, "__index__", table.concat(new, "\t"), true)  -- \t取代\n
 end
+
+-- ═══ 主題狀態：內建（唯讀）／Custom／自己存的 ═══ -- theme state: built-in (read-only) / Custom / saved
+-- 平常只調 6 個基礎色，其餘由下方公式推算（相對色）；「進階」裡手動改過的顏色記在 col_ovr，不再被推算蓋掉
+-- normally only the 6 base colors are edited and the rest are derived; colors set by hand in Advanced go into col_ovr
+THEME_BASE_KEYS = {"col_bg", "col_card", "col_text", "col_accent", "col_gold", "col_danger"}
+local THEME_BASE_SET = {}
+for _, k in ipairs(THEME_BASE_KEYS) do THEME_BASE_SET[k] = true end
+function FUNC.mix_hex(hex, to, f)  -- hex 往 to 混 f（0~1）-- blend hex toward `to` by f
+  local r = ((hex>>16)&255)*(1-f) + ((to>>16)&255)*f
+  local g = ((hex>>8)&255)*(1-f) + ((to>>8)&255)*f
+  local b = (hex&255)*(1-f) + (to&255)*f
+  return (math.floor(r)<<16)|(math.floor(g)<<8)|math.floor(b)
+end
+local function mx(a, b, f) return FUNC.mix_hex(a, b, f) end
+local WH = 0xFFFFFF
+-- 相對色公式（比例照內建主題 A 量出來的）-- derivation, ratios measured from built-in theme A
+THEME_DERIVE = {
+  col_panel        = function(p) return mx(p.col_bg, WH, 0.04) end,
+  col_header       = function(p) return mx(p.col_bg, WH, 0.04) end,
+  col_row          = function(p) return mx(p.col_bg, WH, 0.02) end,
+  col_field        = function(p) return mx(p.col_bg, 0, 0.20) end,
+  col_btn          = function(p) return mx(p.col_bg, WH, 0.12) end,
+  col_border       = function(p) return mx(p.col_bg, WH, 0.16) end,
+  col_text_dim     = function(p) return mx(p.col_text, p.col_bg, 0.40) end,
+  col_column_title = function(p) return mx(p.col_text, p.col_bg, 0.40) end,
+  col_go           = function(p) return p.col_accent end,
+  col_wf           = function(p) return mx(p.col_accent, WH, 0.25) end,
+  col_duration     = function(p) return mx(p.col_accent, WH, 0.12) end,
+  col_wf_bg        = function(p) return mx(p.col_bg, 0, 0.20) end,
+  col_trim         = function(p) return p.col_gold end,
+  col_prewait      = function(p) return p.col_gold end,
+  col_postwait     = function(p) return p.col_gold end,
+}
+theme_cur = reaper.GetExtState(EXT.PREFS, "theme_name")
+col_ovr = {}
+for k in reaper.GetExtState(EXT.PREFS, "col_ovr"):gmatch("[%w_]+") do col_ovr[k] = true end
+if theme_cur == "" then  -- 第一次：目前配色等於哪個內建就是它，不然算 Custom -- first run: match a built-in or call it Custom
+  theme_cur = "Custom"
+  for _, bt in ipairs(BUILTIN_THEMES) do
+    local same = true
+    for k, v in pairs(bt.data) do if prefs[k] ~= v then same = false; break end end
+    if same then theme_cur = bt.name; break end
+  end
+end
+function FUNC.theme_is_builtin(name)
+  for _, bt in ipairs(BUILTIN_THEMES) do if bt.name == name then return true end end
+  return false
+end
+local function ovr_str()
+  local t = {}
+  for k in pairs(col_ovr) do t[#t+1] = k end
+  table.sort(t)
+  return table.concat(t, ",")
+end
+function FUNC.theme_set_state(name, ovr)
+  theme_cur = name
+  if ovr then col_ovr = ovr end
+  reaper.SetExtState(EXT.PREFS, "theme_name", theme_cur, true)
+  reaper.SetExtState(EXT.PREFS, "col_ovr", ovr_str(), true)
+end
+-- 色票改了：基礎色 → 重新推算其他色；其他色 → 記成手動覆寫 -- base edited → re-derive; other edited → mark override
+function FUNC.theme_col_edited(k)
+  if THEME_BASE_SET[k] then
+    for dk, f in pairs(THEME_DERIVE) do if not col_ovr[dk] then prefs[dk] = f(prefs) end end
+  else
+    col_ovr[k] = true
+  end
+  FUNC.theme_set_state(theme_cur)
+  FUNC.upd_colors(); FUNC.upd_types()
+end
+function FUNC.theme_is_base(k) return THEME_BASE_SET[k] end
 
 function FUNC.sc() return prefs.scale/100 end
 function FUNC.sz(v) return math.floor(v*FUNC.sc()) end
@@ -343,7 +455,7 @@ SC_DEFS = {
   {id="edit_fadetime", name="Edit Fade Time", def="D",        cat="Fields"},
   {id="edit_cue_num",  name="Edit Cue Number",def="C",        cat="Fields"},  -- 新增：按c編輯cue number
   {id="tog_autogo",    name="Toggle Auto-Go", def="A",        cat="Fields"},
-  {id="tog_kill",      name="Toggle Kill⇡",   def="X",        cat="Fields"},
+  {id="tog_kill",      name="Cycle Kill",   def="X",        cat="Fields"},
   {id="tog_loop",      name="Toggle Loop",    def="L",        cat="Fields"},
   {id="tog_edit",      name="Toggle Edit Panel",def="E",      cat="View"},  -- 新增：按e開關edit panel
   {id="reset_cols",    name="Reset Columns",   def="Ctrl+Shift+R", cat="View"},  -- 欄位重置模式 -- column reset mode
@@ -373,7 +485,7 @@ WF_WHEEL_DEFS = {
 }
 -- 預設：scroll=none, vzoom=Alt, hzoom=Ctrl -- defaults
 wf_wheel = {
-  scroll = {shift=false, ctrl=false, alt=false, rev=false},
+  scroll = {shift=true,  ctrl=false, alt=false, rev=false},  -- Shift+滾輪＝水平捲動；一般滾輪留給面板上下捲 -- Shift+wheel = h-scroll
   vzoom  = {shift=false, ctrl=false, alt=true,  rev=false},
   hzoom  = {shift=false, ctrl=true,  alt=false, rev=false},
 }
@@ -385,6 +497,9 @@ function FUNC.load_wf_wheel()
       wf_wheel[id] = {shift=s=="1", ctrl=c=="1", alt=a=="1", rev=r=="1"}
     end
   end
+  -- 舊設定的水平捲動不用按鍵 → 改成 Shift（一般滾輪改負責上下）-- migrate modifier-less scroll to Shift
+  local sc = wf_wheel.scroll
+  if not (sc.shift or sc.ctrl or sc.alt) then sc.shift = true end
 end
 function FUNC.save_wf_wheel()
   local p = {}
@@ -572,13 +687,21 @@ function FUNC.upd_colors()
   C.primary    = FUNC.col2im(prefs.col_accent)
   C.primary_h  = FUNC.col2im(mix(prefs.col_accent, W, 0.12))
   C.primary_hi = FUNC.col2im(mix(prefs.col_accent, W, 0.28))    -- 亮版主色：文字/meter/勾選 -- bright primary
-  C.primary_soft = FUNC.col2im(mix(prefs.col_accent, W, 0.28), 52)  -- 選取底色 -- selection fill
+  C.primary_soft = FUNC.col2im(mix(prefs.col_accent, W, 0.10), 110)  -- 選取底色：飽和主色，不混白（混白會粉粉的）-- selection: saturated primary, no white wash
+  C.title_bg  = FUNC.col2im(mix(prefs.col_bg, 0, 0.35))         -- 視窗標題列：最深 -- window title bar: darkest
+  C.status_bg = FUNC.col2im(mix(mix(prefs.col_panel, W, 0.05), prefs.col_accent, 0.10))  -- 底部狀態列：比工具列亮一點、帶主色 -- status bar: a bit lighter than the toolbar, tinted
+  C.row_hov = FUNC.rgba(255,255,255,14)                         -- 表格整列 hover -- table row hover
   C.go_h   = FUNC.col2im(mix(prefs.col_go, W, 0.12))
   C.gold   = FUNC.col2im(prefs.col_gold)
   C.gold_soft = FUNC.col2im(prefs.col_gold, 56)
+  C.gold_h = FUNC.col2im(mix(prefs.col_gold, W, 0.18))
   C.danger   = FUNC.col2im(prefs.col_danger)
   C.danger_h = FUNC.col2im(mix(prefs.col_danger, W, 0.12))
   C.knob   = FUNC.rgba(242,242,244)                             -- fader/slider 把手 -- knob
+  C.trim_h     = FUNC.col2im(mix(prefs.col_trim, W, 0.25))        -- trim 把手 hover（相對 trim 色）-- trim handle hover
+  C.trim_guide = FUNC.col2im(prefs.col_trim, 150)                 -- trim 導引線 -- trim guide line
+  C.trim_shade = FUNC.rgba(0,0,0,100)                             -- trim 範圍外暗化 -- shade outside trim
+  C.playhead   = FUNC.rgba(255,255,255,190)                       -- 播放頭（audio / MIDI / group 共用）-- playhead
   C.cb_line = FUNC.rgba(255,255,255,46)                         -- checkbox 外框 -- checkbox outline
 end
 FUNC.upd_colors()
@@ -633,6 +756,10 @@ function FUNC.icon(dl, name, cx, cy, s, col)
     ImGui.DrawList_PathStroke(dl, col, 0, th * 1.2)
     local tx = acx + d * r
     ImGui.DrawList_AddTriangleFilled(dl, tx - h*0.3, acy - h*0.05, tx + h*0.3, acy - h*0.05, tx, acy + h*0.4, col)
+  elseif name == "warn" then  -- 三角形＋驚嘆號 -- triangle with exclamation mark
+    ImGui.DrawList_AddTriangle(dl, cx, cy - h*0.75, cx - h*0.85, cy + h*0.7, cx + h*0.85, cy + h*0.7, col, th)
+    ImGui.DrawList_AddLine(dl, cx, cy - h*0.25, cx, cy + h*0.25, col, th)
+    ImGui.DrawList_AddCircleFilled(dl, cx, cy + h*0.47, th*0.7, col)
   elseif name == "gear" then
     -- 粗環 + 6 個貼著環的方齒，看起來是齒輪而不是太陽 -- thick ring with attached square teeth (reads as a gear, not a sun)
     ImGui.DrawList_AddCircle(dl, cx, cy, h*0.48, col, 0, h*0.32)
@@ -738,26 +865,123 @@ function FUNC.ui_seg(items, opts)
 end
 
 -- macOS 風格小勾選框：回傳 changed, new_value -- small macOS-style checkbox: returns changed, new_value
-function FUNC.ui_check(id, val, sz)
+-- opts.label：框右邊的文字（一起可點，整列高度＝輸入框）；opts.mark："up"／"all" 取代勾勾（Kill 用）；opts.tip
+-- opts.label: clickable text on the right (full frame height); opts.mark: "up" / "all" instead of the tick (Kill); opts.tip
+function FUNC.ui_check(id, val, sz, ref_h, opts)
   sz = sz or FUNC.sz(14)
-  local fh = ImGui.GetFrameHeight(ctx)
-  ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) + math.floor((fh - sz) / 2))  -- 垂直置中 -- vertical center
+  opts = opts or {}
+  local fh = ref_h or ImGui.GetFrameHeight(ctx)  -- ref_h：在這個高度內置中（表格用行高）-- center within ref_h (table passes line height)
+  local oy = math.floor((fh - sz) / 2)
+  local bw, bh = sz, sz
+  if opts.label then
+    bw = sz + FUNC.sz(6) + ImGui.CalcTextSize(ctx, opts.label, 0, 0); bh = fh
+  else
+    ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) + oy)  -- 垂直置中 -- vertical center
+  end
   local x, y = ImGui.GetCursorScreenPos(ctx)
-  local clicked = ImGui.InvisibleButton(ctx, id, sz, sz)
+  local clicked = ImGui.InvisibleButton(ctx, id, bw, bh)
   local hov = ImGui.IsItemHovered(ctx)
   local dl = ImGui.GetWindowDrawList(ctx)
+  if opts.label then
+    ImGui.DrawList_AddText(dl, x + sz + FUNC.sz(6), y + math.floor((fh - ImGui.GetTextLineHeight(ctx)) / 2), FUNC.dim_c(C.text), opts.label)
+    y = y + oy
+  end
   local r = FUNC.sz(3.5)
   if val then
-    ImGui.DrawList_AddRectFilled(dl, x, y, x + sz, y + sz, FUNC.dim_c(hov and C.primary_h or C.primary), r)
-    local th = math.max(1.5, sz / 7)
-    ImGui.DrawList_AddLine(dl, x + sz*0.25, y + sz*0.52, x + sz*0.43, y + sz*0.70, FUNC.rgba(255,255,255), th)
-    ImGui.DrawList_AddLine(dl, x + sz*0.43, y + sz*0.70, x + sz*0.76, y + sz*0.32, FUNC.rgba(255,255,255), th)
+    -- 勾選＝金色實心＋深色勾（跟藍綠底強烈對比）-- checked = solid gold + dark tick (strong contrast on teal)
+    local all = opts.mark == "all"
+    local bg = all and (hov and C.danger_h or C.danger) or (hov and C.gold_h or C.gold)
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + sz, y + sz, FUNC.dim_c(bg), r)
+    local th = math.max(1.5, sz / 6.5)
+    local tick = FUNC.dim_c(all and FUNC.rgba(255,255,255) or FUNC.rgba(20,20,22))
+    local function ln(x1, y1, x2, y2) ImGui.DrawList_AddLine(dl, x + sz*x1, y + sz*y1, x + sz*x2, y + sz*y2, tick, th) end
+    if opts.mark == "up" then ln(.5,.78,.5,.26); ln(.26,.48,.5,.24); ln(.74,.48,.5,.24)   -- ↑ 上方 -- above
+    elseif all then ln(.28,.28,.72,.72); ln(.72,.28,.28,.72)                               -- × 全部 -- all
+    else ln(.24,.52,.43,.71); ln(.43,.71,.78,.30) end
   else
     ImGui.DrawList_AddRectFilled(dl, x, y, x + sz, y + sz, FUNC.dim_c(C.field), r)
     ImGui.DrawList_AddRect(dl, x, y, x + sz, y + sz, FUNC.dim_c(hov and C.line2 or C.cb_line), r, 0, 1)
   end
+  if opts.tip and hov then ImGui.SetTooltip(ctx, opts.tip) end
   if clicked then return true, not val end
   return false, val
+end
+
+-- Kill 三段框：關 → ↑ Above（金）→ × All（紅）→ 關 -- 3-state Kill box: off → above (gold) → all (red) → off
+function FUNC.ui_kill(id, val, ref_h, with_label)
+  local name = val == 1 and "Kill Above" or val == 2 and "Kill All" or "Kill"
+  local ch = FUNC.ui_check(id, val, nil, ref_h, {mark = val == 2 and "all" or "up", label = with_label and name or nil,
+    tip = val == 1 and "Kill Above" or val == 2 and "Kill All" or "Kill: Off"})
+  if ch then return true, FUNC.kill_next(val) end
+  return false, val
+end
+
+-- fader 把手：跟 trim 把手同一個造型（6px 窄膠囊＋握把線），橫著放。Route 共用
+-- fader knob: same look as the trim tab (6px pill + grip line), lying flat. Shared by Route faders
+FADER_KNOB_H = 6
+function FUNC.draw_fader_knob(dl, x1, x2, y, col)
+  local h, ov = FUNC.sz(FADER_KNOB_H), FUNC.sz(1)
+  ImGui.DrawList_AddRectFilled(dl, x1 - ov, y, x2 + ov, y + h, FUNC.dim_c(col), h / 2)
+  ImGui.DrawList_AddLine(dl, x1 + FUNC.sz(3), y + h / 2, x2 - FUNC.sz(3), y + h / 2, FUNC.rgba(0, 0, 0, 90), 1)  -- style-ok 同 trim 握把線 -- same grip line as the trim tab
+end
+
+---------------------------------------------------------------------
+-- 滾輪與平滑捲動（全部視窗共用）-- wheel + smooth scrolling, shared by every scrolling area
+---------------------------------------------------------------------
+local WHEEL_BASE = 0.8 -- 100% 時的基準速度（捲動和縮放都乘它）-- base speed at 100%, applies to scroll and zoom
+local WHEEL_MAX = 2    -- 一幀最多算幾格，壓掉滑鼠加速的暴衝 -- notches per frame cap, tames wheel acceleration
+local WHEEL_PX  = 36   -- 一格捲幾 px（ImGui 原生約 5 行 ≈ 75）-- pixels per notch (ImGui's own is 5 lines ≈ 75)
+local EASE      = 12   -- 越大越快停 -- higher = settles faster
+-- 滾輪量：限幅 × 速度設定；縮放和捲動都用這個值，滾得輕就動得少 -- wheel amount: capped × speed pref; drives both zoom and scroll
+function FUNC.wheel_amt(w) return FUNC.clamp(w, -WHEEL_MAX, WHEEL_MAX) * WHEEL_BASE * (prefs.wheel_speed or 100) / 100 end
+-- 把剩下的距離分幾幀走完：回傳 這幀走多少, 還剩多少 -- spread the remaining distance over frames: returns step, rest
+function FUNC.ease_step(rem, eps)
+  if math.abs(rem) <= (eps or 0.5) then return rem, 0 end
+  local d = rem * (1 - math.exp(-EASE * math.min(ImGui.GetDeltaTime(ctx) or 0.033, 0.1)))
+  return d, rem - d
+end
+
+local _scr = {}  -- [key] = {pos, max, rem, hov, mov}
+local function scr(key) local s = _scr[key]; if not s then s = {pos=0, max=0, rem=0}; _scr[key] = s end; return s end
+function FUNC.scroll_add(key, wheel) local s = scr(key); s.rem = s.rem - FUNC.wheel_amt(wheel) * FUNC.sz(WHEEL_PX) end
+function FUNC.scroll_cancel(key) scr(key).rem = 0 end
+-- 視窗 Begin 之前呼叫。axis "x"／"y"；manual = 滾輪由外面用 scroll_add 餵（波形面板）
+-- 一般視窗在這裡蓋掉 ImGui 原生的大步跳動；按住 Shift 時垂直不動（Shift 專門給水平）
+-- call right before Begin. manual = wheel is fed through scroll_add by the caller (waveform panels).
+-- Otherwise ImGui's own big wheel step is overridden here; with Shift held nothing moves vertically (Shift = horizontal only)
+function FUNC.scroll_pre(key, axis, manual)
+  local s = scr(key)
+  local hold = false
+  if not manual and s.hov then
+    local wv = ImGui.GetMouseWheel(ctx)
+    if wv ~= 0 then
+      hold = true
+      if not ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) then FUNC.scroll_add(key, wv) end
+    end
+  end
+  if ImGui.IsMouseDown(ctx, ImGui.MouseButton_Left()) or ImGui.IsMouseDown(ctx, ImGui.MouseButton_Right()) then s.rem = 0 end  -- 按下滑鼠＝停住 -- a press stops the glide
+  s.mov = hold or s.rem ~= 0
+  if s.mov then
+    local d; d, s.rem = FUNC.ease_step(s.rem)
+    local want = s.pos + d
+    s.pos = FUNC.clamp(want, 0, s.max)
+    if s.pos ~= want then s.rem = 0 end  -- 到底了 -- hit the end
+    if axis == "x" then ImGui.SetNextWindowScroll(ctx, s.pos, -1) else ImGui.SetNextWindowScroll(ctx, -1, s.pos) end
+  end
+end
+-- 視窗 Begin 之後（視窗裡面）呼叫 -- call inside the window, after Begin
+function FUNC.scroll_post(key, axis)
+  local s = scr(key)
+  s.max = (axis == "x") and ImGui.GetScrollMaxX(ctx) or ImGui.GetScrollMaxY(ctx)
+  if not s.mov then s.pos = (axis == "x") and ImGui.GetScrollX(ctx) or ImGui.GetScrollY(ctx) end
+  s.hov = ImGui.IsWindowHovered(ctx)
+end
+-- 可上下捲的子視窗：用法同 ImGui.BeginChild，多了平滑捲動 -- vertical scrolling child: same as ImGui.BeginChild plus smooth wheel
+function FUNC.begin_scroll(id, ...)
+  FUNC.scroll_pre(id, "y")
+  local open = ImGui.BeginChild(ctx, id, ...)
+  if open then FUNC.scroll_post(id, "y") end
+  return open
 end
 
 -- 卡片外框（edit 面板各區塊）-- card frame for edit sections
@@ -773,7 +997,7 @@ SEC_DEF_COL = {basic=0x002E9C9A, notes=0x00C9A23A, waveform=0x004A7FD6, route=0x
 function FUNC.vivid(hex)
   local r, g, b = (hex>>16)&255, (hex>>8)&255, hex&255
   local m = (r + g + b) / 3
-  local function f(v) return math.floor(FUNC.clamp((m + (v - m) * 1.6) * 1.25, 0, 255)) end  -- 飽和 ×1.6、亮度 ×1.25 -- saturation x1.6, brightness x1.25
+  local function f(v) return math.floor(FUNC.clamp(m + (v - m) * 1.35, 0, 255)) end  -- 只拉飽和 ×1.35，不再提亮（提亮會粉粉的）-- saturation only; brightening looked pastel
   return (f(r)<<16)|(f(g)<<8)|f(b)
 end
 
@@ -797,7 +1021,7 @@ function FUNC.draw_meter_fill(dl, x1, x2, fy, fh, pk_db)
     end
     return o
   end
-  local stops = {{lo, C.primary}, {-12, C.primary_hi}, {-6, C.gold}, {-1, C.danger}, {hi, C.danger}}
+  local stops = {{lo, C.primary}, {-12, C.primary_hi}, {-9, C.gold}, {-6, C.gold}, {-3, C.danger}, {hi, C.danger}}  -- -12→-9 漸到黃、-6→-3 漸到紅（各 3dB 交叉）、-3 以上全紅
   local function col_at(y)  -- 螢幕 y → 該高度代表的 dB 顏色 -- color for the dB level at screen y
     local db = lo + (bot - y) / span * (hi - lo)
     for i = 1, #stops - 1 do

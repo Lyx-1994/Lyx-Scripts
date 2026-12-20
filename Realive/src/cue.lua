@@ -212,7 +212,7 @@ function FUNC.c2s(c)
     FUNC.esc(c.track_guid or ""),FUNC.esc(c.target_cue_id or ""),tostring(c.volume),  -- field5: GUID取代track_idx
     tostring(c.fade_time),c.fade_curve,tostring(c.pre_wait),tostring(c.post_wait),
     c.auto_go and "1" or "0",tostring(c.trim_start),tostring(c.trim_end),
-    table.concat(ch,","),FUNC.esc(c.group_id or ""),c.kill_above and "1" or "0",FUNC.esc(c.notes or ""),
+    table.concat(ch,","),FUNC.esc(c.group_id or ""),tostring(c.kill_above or 0),FUNC.esc(c.notes or ""),
     tostring(c.cue_color or -1),c.loop and "1" or "0",tostring(c.pan or 0),
     c.env_enabled and "1" or "0",FUNC.env_pts2str(c.env_points),
     tostring(c.fade_curve_amt or 2.5),
@@ -288,7 +288,7 @@ local function s2c_parse(s)
   c.auto_go=(P[12]=="1");c.trim_start=tonumber(P[13]) or 0;c.trim_end=tonumber(P[14]) or 0
   c.children={};if P[15] and P[15]~="" then for n in P[15]:gmatch("%d+") do c.children[#c.children+1]=tonumber(n) end end
   c.group_id=(P[16] and P[16]~="") and FUNC.unesc(P[16]) or nil
-  c.kill_above=(P[17]=="1")
+  c.kill_above=(P[17]=="1" and 1) or (P[17]=="2" and 2) or false
   c.notes=(P[18] and P[18]~="") and FUNC.unesc(P[18]) or ""
   c.cue_color=tonumber(P[19]) or -1
   c.loop=(P[20]=="1")
@@ -539,19 +539,23 @@ function FUNC.get_target_cues(c)
   return {tc}
 end
 
-function FUNC.kill_above(ci)
-  -- 不走 hard_kill_cue：避免每輪 check_global_unlock，且需把 nested GROUP 的 children 一併處理
-  -- avoid hard_kill_cue here: (1) skip per-iter check_global_unlock; (2) GROUP 上方需展開 nested children 否則殘留
-  for i=1,ci-1 do
+-- Kill 欄位三段循環：關 → 1（Above，停上方）→ 2（All，停其他全部）→ 關 -- Kill field cycle: off → 1 above → 2 all → off
+function FUNC.kill_next(v) if v == 1 then return 2 elseif v == 2 then return false end; return 1 end
+
+-- 停掉第 ci 列上方（all = 其他全部）的 cue；自己和自己所在的 group 不動
+-- stop every cue above row ci (all = every other cue); the cue itself and the groups it sits in are left alone
+function FUNC.kill_above(ci, all)
+  local keep = {[cues[ci].id] = true}
+  local gid, n = cues[ci].group_id, 0
+  while gid and n < 64 do keep[gid] = true; local _, gc = FUNC.find_id(gid); gid = gc and gc.group_id; n = n + 1 end
+  -- 不走 hard_kill_cue：避免每輪 check_global_unlock -- avoid hard_kill_cue here: skip per-iter check_global_unlock
+  for i = 1, all and #cues or ci - 1 do
     local c2 = cues[i]
-    if c2.type == "GROUP" then
-      for _, leaf in ipairs(FUNC.collect_group_leaves(c2)) do
-        FUNC.cancel_fades_cue(leaf); FUNC.kill_cue(leaf)
-        paused_cues[leaf.id]=nil; soft_kill[leaf.id]=nil
-      end
+    if not keep[c2.id] then
+      if c2.type == "GROUP" then FUNC.collect_group_leaves(c2) end  -- 清掉還沒觸發的子 cue 計時器；子 cue 本身也是列，會輪到 -- purge pending child timers; children are rows too
+      FUNC.cancel_fades_cue(c2); FUNC.kill_cue(c2)
+      paused_cues[c2.id]=nil; soft_kill[c2.id]=nil
     end
-    FUNC.cancel_fades_cue(c2); FUNC.kill_cue(c2)
-    paused_cues[c2.id]=nil; soft_kill[c2.id]=nil
   end
   FUNC.check_global_unlock()  -- 整輪結束才檢查解鎖一次 -- single unlock check at end
 end
@@ -595,7 +599,7 @@ function FUNC.exec_cue(ci)
   if ci<1 or ci>#cues then return end;local c=cues[ci]
   if c._broken then return end  -- 損壞 cue：禁止執行 -- broken cue: refuse to play
   if c.type=="SPACER" then c.state=STATE.DONE;FUNC.check_post(ci);return end
-  if c.kill_above then FUNC.kill_above(ci) end
+  if c.kill_above then FUNC.kill_above(ci, c.kill_above == 2) end
   if c.type=="PLAY" then
     FUNC.hard_kill_cue(c)
     -- Bug 4: 單獨播 child 時，若 parent group 有 trim 也要套用
@@ -609,6 +613,8 @@ function FUNC.exec_cue(ci)
     c.loop_go_fired = false
     c.loop_done = false
     c.loop_remaining = c.loop_count or 0
+  elseif c.type=="GROUP" and not (_exec_group_stack and _exec_group_stack[c.id]) then
+    FUNC.kill_cue(c)  -- 重播群組：清掉上一輪還沒觸發的計時器 -- replay: drop timers left from the previous run
   end
   c.state=STATE.RUNNING
   if c.type=="PLAY" then FUNC.play_cue(c)
@@ -694,6 +700,7 @@ function FUNC.exec_cue(ci)
     local g_ts = c.trim_start or 0
     local g_te_raw = c.trim_end or 0
     local has_gtrim = g_ts > 0.001 or g_te_raw > 0.001
+    c._grp_run = has_gtrim and "timed" or "chain"  -- 整組播放中；timed = 子 cue 由計時器排好，不靠連鎖 -- whole group running; timed = children are scheduled by timers, not chained
     if has_gtrim then
       -- GROUP trim 模式：用lane分析計算每個child的時間位置 -- use lane analysis for child timing
       local gl = FUNC.group_lanes(c)
@@ -728,24 +735,16 @@ function FUNC.exec_cue(ci)
             cc._rt_pre_wait = math.max(0, entry.offset + entry.pre - g_ts)
           end
           if delay < 0.001 then
-            if skip_pre and cc.pre_wait > 0 then
-              FUNC.exec_cue(entry.idx)  -- 直接執行跳過pre_wait -- skip pre_wait
-            else
-              preview(entry.idx, true)
-            end
+            if skip_pre then cc._rt_pre_wait = 0 end  -- trim 已越過 pre_wait -- trim starts past the pre-wait
+            preview(entry.idx, true, c._fire_org)
           else
             local child = cc  -- 記 cue 本身，不記列號 -- remember the cue itself, not its row
-            local do_skip = skip_pre
             active_timers[#active_timers+1] = {
               t0 = FUNC.tnow(), dur = delay, ci = -1,
               tt = "group_child", cue_id = c.id,
               cb = function()
                 local idx = FUNC.find_id(child.id); if not idx then return end
-                if do_skip and child.pre_wait > 0 then
-                  FUNC.exec_cue(idx)
-                else
-                  preview(idx, true)
-                end
+                preview(idx, true, c._fire_org)
               end
             }
           end
@@ -757,14 +756,17 @@ function FUNC.exec_cue(ci)
       for k,ch in ipairs(c.children or {}) do
         if ch>=1 and ch<=#cues then
           local cc = cues[ch]
-          if k==1 or not cc.auto_go then preview(ch,true) end
+          if k==1 or not cc.auto_go then preview(ch,true,c._fire_org) end
         end
       end
     end
     -- GROUP route trim: 套用trim到children的hw send -- apply route trims to children hw sends
     FUNC.rt_apply_trims(c)
     _exec_group_stack[c.id] = nil
-    c.state=STATE.DONE;FUNC.check_post(ci)
+    c.state=STATE.DONE
+    -- Post-Wait／Auto-Go 等整組播完才走（follow 會回來叫）；沒有東西在播就立刻走
+    -- post-wait / auto-go wait for the whole group (follow comes back here); nothing running → go on now
+    if not FUNC.group_busy(c) then c._grp_run=nil; FUNC.check_post(ci) end
   elseif c.type=="MIDI" then
     -- Phase 5: sequence 且有 item → item-based 播放；message 或無 item → legacy 單一訊息
     -- sequence+item → item playback; message/no-item → legacy single-event
@@ -812,8 +814,20 @@ function FUNC.exec_cue(ci)
   end
 end
 
-function preview(ci,is_child)
+-- 觸發序號：_fire_n = 這個 cue 第幾個被觸發；_fire_org = 這條連鎖是從哪一次手動觸發開始的
+-- 用途：前一個播完時，下一個若在這條連鎖開始之後已經播過，就不再播一次（否則會變兩條連鎖互搶＝跳號）
+-- firing order: _fire_n = when this cue was fired; _fire_org = the manual fire its chain started from.
+-- If the next cue has already been fired since the chain began, it is not fired again (that made two chains race = jumping cues)
+local _fire_seq = 0
+-- org：由連鎖或 group 觸發時傳入；手動觸發不傳 -- org: passed when fired by a chain or a group; nil = fired by hand
+function preview(ci,is_child,org)
   if ci<1 or ci>#cues then return end;local c=cues[ci]
+  _fire_seq = _fire_seq + 1
+  c._fire_n = _fire_seq; c._fire_org = org or _fire_seq
+  if not org and c.group_id then  -- 單獨播子 cue：清掉上次被中斷的整組播放標記 -- child fired alone: drop a stale whole-group flag
+    local _, gc = FUNC.find_id(c.group_id)
+    if gc and gc._grp_run and not FUNC.group_busy(gc) then gc._grp_run = nil end
+  end
   -- _rt_pre_wait: GROUP trim 落在 child pre 區段時的縮短覆寫，用完即清
   -- _rt_pre_wait: shrink override when GROUP trim cuts into child's pre region; consumed once
   local pw = c._rt_pre_wait or c.pre_wait or 0
@@ -826,13 +840,64 @@ function preview(ci,is_child)
   else FUNC.exec_cue(ci) end
 end
 
--- 連鎖：ci 的下一個非SPACER cue 若勾 Auto-go 就啟動它 -- chain: start the next non-spacer cue after ci if it has auto-go
-local function follow(ci)
-  local nci = ci + 1
-  while nci <= #cues and cues[nci].type == "SPACER" do nci = nci + 1 end
-  if nci<=#cues and cues[nci].auto_go then
-    next_go=FUNC.skip_spacer(nci+1)
-    preview(nci,false); return true
+-- group 裡是否還有東西在播／在等。無限 loop 播完第一輪就算完成（跟單一 cue 的規則相同）
+-- anything in the group still playing or waiting? An endless loop counts as finished after its first round (same rule as a single cue)
+function FUNC.group_busy(gc, seen)
+  seen = seen or {}; if seen[gc.id] then return false end; seen[gc.id] = true
+  if _exec_group_stack and _exec_group_stack[gc.id] then return true end
+  for _, t in ipairs(active_timers) do if t.cue_id == gc.id and t.tt == "group_child" then return true end end
+  for _, ch in ipairs(gc.children or {}) do
+    local c = cues[ch]
+    if c then
+      local st = c.state
+      if (st == STATE.RUNNING or st == STATE.PREWAIT or st == STATE.POSTWAIT) and not (c.loop and c.loop_go_fired) then return true end
+      if c.type == "GROUP" and FUNC.group_busy(c, seen) then return true end
+    end
+  end
+  return false
+end
+
+-- ci 之後的下一列：跳過 SPACER 和 ci 自己的子孫；沒有就回 #cues+1
+-- next row after ci, skipping spacers and ci's own descendants; #cues+1 when there is none
+local function next_after(ci)
+  local id, j = cues[ci].id, ci + 1
+  while j <= #cues do
+    local q, inside, n = cues[j], false, 0
+    local gid = q.group_id
+    while gid and n < 64 do
+      if gid == id then inside = true; break end
+      local _, gc = FUNC.find_id(gid); gid = gc and gc.group_id; n = n + 1
+    end
+    if q.type ~= "SPACER" and not inside then break end
+    j = j + 1
+  end
+  return j
+end
+
+-- 第 ci 列已觸發：GO 游標移到它後面；已是最後就留在原地並隱藏，防連按（cleanup 在它結束時解除）
+-- row ci was fired: move the GO pointer past it; on the last cue stay and hide it until it ends (cleanup unhides)
+local function advance_go(ci)
+  local j = next_after(ci)
+  if j > #cues then next_go = ci; next_go_hidden = true else next_go = j end
+end
+
+-- 連鎖：ci 播完，同一層的下一個 cue 若勾 Auto-Go 就啟動；整個 group 播完則由 group 往外接
+-- chain: when ci ends, start the next cue on the same level if it has auto-go; a finished group chains on as a whole
+local function follow(ci, org)
+  local c = cues[ci]
+  org = org or c._fire_org or 0
+  local gi, gc; if c.group_id then gi, gc = FUNC.find_id(c.group_id) end
+  local j = next_after(ci)
+  if j > #cues or cues[j].group_id ~= c.group_id then j = nil end
+  if j and cues[j].auto_go and not (gc and gc._grp_run == "timed") and (cues[j]._fire_n or 0) <= org then
+    -- 游標正停在它上面才往前推；使用者移到別處就不動 -- only advance a pointer that sits on it; leave it where the user parked it
+    if next_go == j then advance_go(j) end
+    preview(j, false, org); return true
+  end
+  if gc and (gc._grp_run or not j) and not FUNC.group_busy(gc) then
+    if not gc._grp_run then gc._fire_org = org end  -- 手動逐一播到最後一個子 cue -- children stepped through by hand
+    gc._grp_run = nil
+    FUNC.check_post(gi); return true
   end
   return false
 end
@@ -855,32 +920,12 @@ function FUNC.skip_spacer(idx, dir)
   return FUNC.clamp(idx, 1, #cues)
 end
 function FUNC.go_next()
+  if #cues == 0 then return end
   next_go = FUNC.skip_spacer(math.min(#cues,math.max(1,next_go)))
   if next_go_hidden then return end  -- 隱藏中不執行，防連按 -- blocked while hidden (last cue playing)
   local fi=next_go
+  advance_go(fi)  -- 先移游標再播：瞬間完成的 cue（STOP 等）會立刻連鎖 -- move first: instant cues (STOP…) chain right away
   preview(fi,false);FUNC.save_cues()
-  -- GROUP走完後next_go跳到group外下一個cue -- skip group children for next_go
-  local fc = cues[fi]
-  local end_idx = fi  -- 計算走完後的位置 -- calculate position after go
-  if fc and fc.type == "GROUP" and fc.children and #fc.children > 0 then
-    local last_child = 0
-    for _, ch in ipairs(fc.children) do if ch > last_child then last_child = ch end end
-    if last_child > 0 and last_child < #cues then
-      end_idx = FUNC.skip_spacer(last_child + 1)
-    elseif fi < #cues then
-      end_idx = FUNC.skip_spacer(fi + 1)
-    else
-      end_idx = fi  -- 已是最後 -- already at end
-    end
-  elseif fi < #cues then
-    end_idx = FUNC.skip_spacer(fi + 1)
-  end
-  -- 到達最後一個cue時：留在原位但隱藏>>，防連按空白 -- at last cue: stay but hide cursor
-  if fi >= #cues or end_idx > #cues then
-    next_go_hidden = true  -- cleanup.lua會在cue結束時解除 -- cleanup.lua will unhide when cue finishes
-  else
-    next_go = end_idx
-  end
   last_click = next_go;
   FUNC.sel1(next_go)
 end
@@ -947,6 +992,7 @@ function FUNC.collect_group_leaves(c, out, seen)
   if seen[c.id] then return out end
   seen[c.id] = true
   FUNC.rt_restore_trims(c)
+  c._grp_run = nil
   -- 移除以本 group 為 cue_id 的 pending timers (group_child / item)
   local ti = 1
   while ti <= #active_timers do
@@ -1015,7 +1061,7 @@ function FUNC.hard_stop_all()
   for _,c in ipairs(cues) do
     if FUNC.midi_stop_cue then FUNC.midi_stop_cue(c) else FUNC.midi_note_off(c) end
     c.state=STATE.IDLE;c.preview_ids={};c.play_t0=0
-    c.loop_go_fired=nil;c.loop_done=nil
+    c.loop_go_fired=nil;c.loop_done=nil;c._grp_run=nil
   end
   -- 已不在列表裡的 MIDI cue 留下的錄音預備備份也要還原 -- arm backups left by MIDI cues no longer in the list
   if _midi_arm_backup and FUNC.midi_unarm_track then
@@ -1096,8 +1142,23 @@ function FUNC.reset_show() FUNC.panic();next_go=(#cues>0) and 1 or 0;FUNC.sel1(n
 ---------------------------------------------------------------------
 -- 10. CUE LIST MGMT
 ---------------------------------------------------------------------
--- Re# button用：全部重新排號 -- full sequential renumber (for Re# button only)
-function FUNC.renumber() local n=0;for _,q in ipairs(cues) do if q.type~="SPACER" then n=n+1;q.cue_number=tostring(n) else q.cue_number="" end end end
+-- Re# 按鈕：只重編選取的 cue，從上面最近一個可見 cue 的號碼接著編（上面沒有就從 1）。收合 group 裡的子 cue 不編也不佔號
+-- Re# button: renumber the selected cues only, continuing from the nearest visible cue above (1 if none).
+-- Children inside a collapsed group are skipped and don't use up numbers
+function FUNC.renumber()
+  local sl = {}
+  for _, i in ipairs(FUNC.sel_list()) do
+    if cues[i] and cues[i].type ~= "SPACER" and not FUNC.is_collapsed_child(i) then sl[#sl+1] = i end
+  end
+  if #sl == 0 then return end
+  local n = 0
+  for i = sl[1] - 1, 1, -1 do
+    if cues[i].type ~= "SPACER" and not FUNC.is_collapsed_child(i) then
+      n = tonumber((cues[i].cue_number or ""):match("^%d+")) or 0; break
+    end
+  end
+  for _, i in ipairs(sl) do n = n + 1; cues[i].cue_number = tostring(n) end
+end
 
 -- 智慧分配Q number：根據前後鄰居的number插入合適數字 -- smart Q number assignment based on neighbors
 function FUNC.assign_number(ins_idx)

@@ -164,13 +164,22 @@ local IE_MONO_COLS = {volume=true, pre_wait=true, post_wait=true, fade_time=true
 function FUNC.draw_ie(ci,col,w)
   if not(ie.active and ie.row==ci and ie.col==col) then return false end
   -- mono字體欄位的InputText偏高，往下推修正 -- fix mono font InputText vertical alignment
-  local mono_fix = IE_MONO_COLS[col] and IE_MONO_Y_FIX or 0
-  if mono_fix > 0 then ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) + mono_fix) end
+  -- 表格內：游標已被推到行高置中處，往回推並把輸入框撐滿格高，跟文字同一中線
+  -- inside the table: undo the centering shift and let the field fill the cell height (same center line as text)
+  local oy = type(tbl) == "table" and tbl.cell_oy
+  if oy then
+    ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) - oy)
+    ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding(), (ImGui.GetStyleVar(ctx, ImGui.StyleVar_FramePadding())), oy)
+  else
+    local mono_fix = IE_MONO_COLS[col] and IE_MONO_Y_FIX or 0
+    if mono_fix > 0 then ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) + mono_fix) end
+  end
   ImGui.SetNextItemWidth(ctx,w or -1)
   local age=reaper.time_precise()-ie.t
   if age<0.05 then ImGui.SetKeyboardFocusHere(ctx) end
   local fl=ImGui.InputTextFlags_AutoSelectAll()
   local ch,nv=ImGui.InputText(ctx,"##ie_"..col..ci,ie.buf,fl);ie.buf=nv
+  if oy then ImGui.PopStyleVar(ctx) end
   local commit = ImGui.IsItemDeactivatedAfterEdit(ctx)
   if ImGui.IsItemActive(ctx) and ImGui.IsKeyPressed(ctx, ImGui.Key_Tab()) then
     FUNC.commit_ie()
@@ -518,7 +527,7 @@ function FUNC.cell_sel(ci, c, txt, uid)
   local tw,_ = ImGui.CalcTextSize(ctx, txt, 0, 0)
   ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, (cw - tw) * 0.5))
   ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-  ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+  ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)  -- 整列 hover 由表格統一畫 -- row hover drawn by the table
   ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
   ImGui.Selectable(ctx, txt.."##"..uid..ci, false)
   ImGui.PopStyleColor(ctx, 3)
@@ -533,13 +542,51 @@ function FUNC.draw_click_cell(ci, col, display_txt, edit_init)
   local tw,_ = ImGui.CalcTextSize(ctx, display_txt, 0, 0)
   ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, (cw - tw) * 0.5))
   ImGui.PushStyleColor(ctx, ImGui.Col_Header(), 0)
-  ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), FUNC.rgba(255,255,255,15))
+  ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)  -- 整列 hover 由表格統一畫 -- row hover drawn by the table
   ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
   if ImGui.Selectable(ctx, display_txt.."##"..col..ci, false) then
     FUNC.start_ie(ci, col, edit_init or "")
   end
   ImGui.PopStyleColor(ctx, 3)
   FUNC.cell_post(ci, c, false)
+end
+
+--- 色票格子（右鍵 Set Color 與 Type 欄色塊左鍵共用）-- color swatch grid, shared by right-click "Set Color" and the Type-column swatch
+function FUNC.cue_color_grid(ci, c)
+  local bsz = FUNC.sz(22)
+  for idx, cc in ipairs(CUE_COLORS) do
+    if (idx - 1) % 12 ~= 0 then ImGui.SameLine(ctx, 0, 2) end
+    local is_cur = (c.cue_color == cc.val)
+    ImGui.PushStyleColor(ctx, ImGui.Col_Button(), FUNC.col2im(cc.val))
+    ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), FUNC.col2im(cc.val, 200))
+    ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive(), FUNC.col2im(cc.val, 255))
+    ImGui.PushStyleColor(ctx, ImGui.Col_Border(), is_cur and C.text or 0)
+    ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameBorderSize(), is_cur and 2 or 0)
+    if ImGui.Button(ctx, "##cc"..idx, bsz, bsz) then
+      if FUNC.is_sel(ci) then  -- 這列有選取＝套用到全部選取；沒選取＝只改這列 -- selected row: apply to the selection; otherwise just this row
+        for si in pairs(selected) do if si>=1 and si<=#cues then cues[si].cue_color=cc.val end end
+      else c.cue_color=cc.val end
+      FUNC.save_cues(); ImGui.CloseCurrentPopup(ctx)
+    end
+    ImGui.PopStyleVar(ctx, 1)
+    ImGui.PopStyleColor(ctx, 4)
+    if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, cc.name) end
+  end
+end
+
+--- Type 欄色塊左鍵開的色盤 -- palette popup opened by left-clicking the Type-column swatch
+function FUNC.cue_color_popup(ci, c)
+  if not ImGui.BeginPopup(ctx, "cuecol"..ci) then return end
+  if ImGui.Selectable(ctx, "None##ccnone") then
+    local function set_none(q) q.cue_color = (q.group_id or q.type == "GROUP") and 0 or -1 end
+    if FUNC.is_sel(ci) then
+      for si in pairs(selected) do if si>=1 and si<=#cues then set_none(cues[si]) end end
+    else set_none(c) end
+    FUNC.save_cues()
+  end
+  ImGui.Separator(ctx)
+  FUNC.cue_color_grid(ci, c)
+  ImGui.EndPopup(ctx)
 end
 
 --- Unified right-click menu per row
@@ -555,24 +602,7 @@ function FUNC.draw_row_menu(ci, c)
       FUNC.save_cues()
     end
     ImGui.Separator(ctx)
-    local bsz = FUNC.sz(22)
-    for idx, cc in ipairs(CUE_COLORS) do
-      if (idx - 1) % 12 ~= 0 then ImGui.SameLine(ctx, 0, 2) end
-      local is_cur = (c.cue_color == cc.val)
-      ImGui.PushStyleColor(ctx, ImGui.Col_Button(), FUNC.col2im(cc.val))
-      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), FUNC.col2im(cc.val, 200))
-      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive(), FUNC.col2im(cc.val, 255))
-      ImGui.PushStyleColor(ctx, ImGui.Col_Border(), is_cur and C.text or 0)
-      ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameBorderSize(), is_cur and 2 or 0)
-      if ImGui.Button(ctx, "##cc"..idx, bsz, bsz) then
-        for si in pairs(selected) do if si>=1 and si<=#cues then cues[si].cue_color=cc.val end end
-        if not FUNC.is_sel(ci) then c.cue_color=cc.val end
-        FUNC.save_cues(); ImGui.CloseCurrentPopup(ctx)
-      end
-      ImGui.PopStyleVar(ctx, 1)
-      ImGui.PopStyleColor(ctx, 4)
-      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, cc.name) end
-    end
+    FUNC.cue_color_grid(ci, c)
     ImGui.EndMenu(ctx)
   end
   ImGui.Separator(ctx)

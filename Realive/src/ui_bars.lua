@@ -6,12 +6,16 @@
 -- 13.5 CUSTOM PROGRESS BAR
 ---------------------------------------------------------------------
 function FUNC.draw_pbar(dl, x, y, w, h, frac, bar_col, text, middle)
-  -- v2：不畫整條底槽；進度 = 淡色填底 + 底部 2px 實線 -- v2: soft tint + 2px bottom line instead of a solid bar
+  -- 呼叫端傳整格（欄框到欄框、列頂到列底），這裡內縮 1px：淡軌道 + 明顯填色 + 底部 2px 實線
+  -- caller passes the full cell box; inset 1px: faint track + clearly visible fill + 2px solid baseline
+  x, y, w, h = x + 1, y + 1, w - 2, h - 2
+  local rgb = bar_col & 0xFFFFFF00
+  local r = FUNC.rad("s")
+  ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, FUNC.dim_c(rgb | 26), r)
   if frac>0 then
     local fx = x + math.max(1, w * FUNC.clamp(frac, 0, 1))
-    local solid = (bar_col & 0xFFFFFF00) | 0xFF
-    ImGui.DrawList_AddRectFilled(dl, x, y, fx, y+h, FUNC.dim_c((bar_col & 0xFFFFFF00) | 46), FUNC.rad("s"))
-    ImGui.DrawList_AddRectFilled(dl, x, y+h-FUNC.sz(2), fx, y+h, FUNC.dim_c(solid), FUNC.sz(1))
+    ImGui.DrawList_AddRectFilled(dl, x, y, fx, y+h, FUNC.dim_c(rgb | 135), r)
+    ImGui.DrawList_AddRectFilled(dl, x, y+h-FUNC.sz(2), fx, y+h, FUNC.dim_c(rgb | 0xFF), r, ImGui.DrawFlags_RoundCornersBottom())
   end
   if text then
     ImGui.PushFont(ctx, FONT_MONO, FUNC.sz(13))
@@ -19,7 +23,7 @@ function FUNC.draw_pbar(dl, x, y, w, h, frac, bar_col, text, middle)
     ImGui.PopFont(ctx)
     local tx = (middle and (x + (w - tw)/2 )) or (x + w - tw - 4)
     local ty = y + math.floor((h - th) * 0.5)
-    ImGui.DrawList_AddTextEx(dl, FONT_MONO, FUNC.sz(13), tx, ty, FUNC.dim_c(C.text), text)
+    ImGui.DrawList_AddTextEx(dl, FONT_MONO, FUNC.sz(13), tx, ty, FUNC.dim_c(FUNC.rgba(255,255,255)), text)
   end
 end
 
@@ -95,7 +99,7 @@ function FUNC.draw_toolbar()
     hit = FUNC.ui_seg({
       {id="##tb_save", label="Save"},
       {id="##tb_load", label="Load"},
-      {id="##tb_ren",  label="Re#", tip="Reset cue numbers (1, 2, 3...)"},
+      {id="##tb_ren",  label="Re#", tip="Renumber selected cues"},
     }, {h=bh})
     if hit == 1 then popup.save = true
     elseif hit == 2 then popup.load = true
@@ -114,7 +118,9 @@ function FUNC.draw_toolbar()
     local mval_w = FUNC.sz(56)  -- 數值文字寬 -- value text width
     local mpad = FUNC.sz(12)
     -- undo 組 + 間距 + master 外框（label/數值/內距）+ 間距 + 設定鈕 + 右邊界 -- right-side fixed widths
-    local fixed_w = FUNC.sz(64) + gx + (mpad * 3 + mlbl_w + mval_w) + gx + set_w + FUNC.sz(8)
+    local n_alerts = FUNC.collect_alerts().n
+    local alert_w = n_alerts > 0 and FUNC.sz(56) or 0  -- 有警告才出現 -- only shown when there are alerts
+    local fixed_w = (n_alerts > 0 and alert_w + gx or 0) + FUNC.sz(64) + gx + (mpad * 3 + mlbl_w + mval_w) + gx + set_w + FUNC.sz(8)
     local master_w = math.floor(FUNC.clamp(rest - fixed_w, FUNC.sz(80), bw * 2.5))
     local need = fixed_w + master_w
     local middle_gap = math.max(0, rest - need)
@@ -156,6 +162,11 @@ function FUNC.draw_toolbar()
 
     local right_pad = math.max(0, middle_gap - consumed_left)
     if right_pad > 0 then ImGui.SameLine(ctx, 0, right_pad) end
+
+    if n_alerts > 0 then
+      if FUNC.ui_btn("##tb_alerts", tostring(n_alerts), "danger", {icon="warn", w=alert_w, h=bh, font=FONT_B, isz=FUNC.sz(15), tip="Alerts"}) then popup.alerts = not popup.alerts end
+      ImGui.SameLine(ctx, 0, gx)
+    end
 
     -- Undo / Redo（分段組）-- undo / redo segmented
     hit = FUNC.ui_seg({
@@ -237,7 +248,7 @@ end
 ---------------------------------------------------------------------
 function FUNC.draw_bottom()
   local bar_h = FUNC.sz(56)
-  ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg(), C.chrome)
+  ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg(), C.status_bg)  -- 狀態列自己的色，跟工具列區分 -- own color, distinct from the toolbar
   if ImGui.BeginChild(ctx, "btm", -1, bar_h, ImGui.ChildFlags_None()) then
     local bh = FUNC.sz(40)
     local by = math.floor((bar_h - bh) / 2)
