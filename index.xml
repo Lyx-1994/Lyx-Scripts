@@ -1527,34 +1527,57 @@
       </version>
     </reapack>
     <reapack name="Lyx_Realive.lua" type="script" desc="Lyx_Realive">
-      <version name="2026.11.27.2001" author="Lyx" time="2026-11-27T20:01:29Z">
-        <source main="main" file="../Realive/Lyx_Realive.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/Lyx_Realive.lua</source>
-        <source file="../Realive/font/Inconsolata-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/font/Inconsolata-Regular.ttf</source>
-        <source file="../Realive/font/Inconsolata_Condensed-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/font/Inconsolata_Condensed-Regular.ttf</source>
-        <source file="../Realive/font/Inconsolata_SemiCondensed-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/font/Inconsolata_SemiCondensed-Regular.ttf</source>
-        <source file="../Realive/font/Leland.otf">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/font/Leland.otf</source>
-        <source file="../Realive/font/LelandText.otf">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/font/LelandText.otf</source>
-        <source file="../Realive/src/cleanup.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/cleanup.lua</source>
-        <source file="../Realive/src/config.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/config.lua</source>
-        <source file="../Realive/src/cue.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/cue.lua</source>
-        <source file="../Realive/src/engine.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/engine.lua</source>
-        <source file="../Realive/src/envelope.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/envelope.lua</source>
-        <source file="../Realive/src/io.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/io.lua</source>
-        <source file="../Realive/src/keys.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/keys.lua</source>
-        <source file="../Realive/src/midi.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/midi.lua</source>
-        <source file="../Realive/src/midi_editor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/midi_editor.lua</source>
-        <source file="../Realive/src/state.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/state.lua</source>
-        <source file="../Realive/src/ui_bars.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_bars.lua</source>
-        <source file="../Realive/src/ui_edit.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_edit.lua</source>
-        <source file="../Realive/src/ui_edit_basic.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_edit_basic.lua</source>
-        <source file="../Realive/src/ui_edit_meter.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_edit_meter.lua</source>
-        <source file="../Realive/src/ui_edit_note.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_edit_note.lua</source>
-        <source file="../Realive/src/ui_edit_route.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_edit_route.lua</source>
-        <source file="../Realive/src/ui_edit_waveform.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_edit_waveform.lua</source>
-        <source file="../Realive/src/ui_interact.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_interact.lua</source>
-        <source file="../Realive/src/ui_popups.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_popups.lua</source>
-        <source file="../Realive/src/ui_table.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/ui_table.lua</source>
-        <source file="../Realive/src/waveform.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/bcd3480deb205386b2420ffb94bc072cc3dab673/Realive/src/waveform.lua</source>
+      <version name="2026.12.20.2007" author="Lyx" time="2026-12-20T20:07:23Z">
+        <changelog><![CDATA[[New] Kill has three states: click to cycle Off → Kill Above → Kill All
+[New] Hold and drag across Auto / Kill / Loop boxes to set many cues at once
+[New] Alerts panel: every warning in one list, with Ignore All / Delete All / Restore All / Apply All
+[New] Mouse wheel speed setting (Preferences > Shortcuts)
+[New] Waveform resolution setting: Eco / High
+[New] Colors tab: six base colors drive the whole theme; built-in themes can be duplicated
+[Fix] Auto-Go no longer jumps or replays cues when GO is pressed during a chain
+[Fix] Auto-Go after a group waits for the whole group to finish
+[Fix] Auto-Go after a cue with a loop count starts once, after the last round
+[Fix] The GO pointer stays where you put it while a chain is running
+[Fix] Trimmed groups no longer start Auto-Go children twice
+[Improve] Re# renumbers the selected cues only; children of a collapsed group are skipped
+[Improve] Notes in the cue list open the native editor (Chinese / Japanese input works)
+[Improve] A collapsed group shows the alert icon when a cue inside has one
+[Fix] Digits 0 3 5 6 8 9 no longer look smaller in bold text
+[Improve] Smooth, less sensitive mouse wheel scrolling
+[Improve] Edit panel: wheel scrolls vertically, Shift + wheel scrolls horizontally
+[Improve] Trim handles are easier to grab
+[Improve] Route fader handles match the slim trim handles
+[Improve] Faster waveform display at high zoom
+[Remove] Separate pop-up windows for each warning]]></changelog>
+        <source main="main" file="../Realive/Lyx_Realive.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/Lyx_Realive.lua</source>
+        <source file="../Realive/font/Inconsolata-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/font/Inconsolata-Regular.ttf</source>
+        <source file="../Realive/font/Inconsolata_Condensed-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/font/Inconsolata_Condensed-Regular.ttf</source>
+        <source file="../Realive/font/Inconsolata_SemiCondensed-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/font/Inconsolata_SemiCondensed-Regular.ttf</source>
+        <source file="../Realive/font/Leland.otf">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/font/Leland.otf</source>
+        <source file="../Realive/font/LelandText.otf">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/font/LelandText.otf</source>
+        <source file="../Realive/src/_Lyx_DragToggle.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/_Lyx_DragToggle.lua</source>
+        <source file="../Realive/src/cleanup.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/cleanup.lua</source>
+        <source file="../Realive/src/config.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/config.lua</source>
+        <source file="../Realive/src/cue.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/cue.lua</source>
+        <source file="../Realive/src/engine.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/engine.lua</source>
+        <source file="../Realive/src/envelope.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/envelope.lua</source>
+        <source file="../Realive/src/io.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/io.lua</source>
+        <source file="../Realive/src/keys.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/keys.lua</source>
+        <source file="../Realive/src/midi.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/midi.lua</source>
+        <source file="../Realive/src/midi_editor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/midi_editor.lua</source>
+        <source file="../Realive/src/state.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/state.lua</source>
+        <source file="../Realive/src/ui_bars.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_bars.lua</source>
+        <source file="../Realive/src/ui_edit.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_edit.lua</source>
+        <source file="../Realive/src/ui_edit_basic.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_edit_basic.lua</source>
+        <source file="../Realive/src/ui_edit_meter.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_edit_meter.lua</source>
+        <source file="../Realive/src/ui_edit_note.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_edit_note.lua</source>
+        <source file="../Realive/src/ui_edit_route.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_edit_route.lua</source>
+        <source file="../Realive/src/ui_edit_waveform.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_edit_waveform.lua</source>
+        <source file="../Realive/src/ui_interact.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_interact.lua</source>
+        <source file="../Realive/src/ui_popups.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_popups.lua</source>
+        <source file="../Realive/src/ui_table.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/ui_table.lua</source>
+        <source file="../Realive/src/waveform.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/src/waveform.lua</source>
+        <source file="../Realive/tools/notes_dialog.js">https://github.com/Lyx-1994/Lyx-Scripts/raw/f5d962eaef9a12c278ad3f2bf38aee6816f63d23/Realive/tools/notes_dialog.js</source>
       </version>
     </reapack>
     <reapack name="Lyx_Theme Layout Modifier.lua" type="script" desc="Lyx_Theme Layout Modifier">
