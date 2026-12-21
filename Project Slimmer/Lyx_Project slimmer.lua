@@ -10,6 +10,9 @@
     Nothing is deleted before the converted audio is verified bit-for-bit and the projects are rewritten.
 
     Needs: ReaImGui 0.10+, ffmpeg (Homebrew). macOS only for now.
+
+    @changelog
+      [New] Slim down finished project folders: unused audio and big videos go to the Trash, WAV becomes verified FLAC
 ]]
 
 local R = reaper

@@ -75,6 +75,11 @@ function FUNC.crv(t, c, amt)
     -- S曲線：t^p / (t^p + (1-t)^p)，p越大越陡 -- generalized S-curve
     local p = amt or 2.5; if p <= 1 then return t end
     local tp = t^p; return tp / (tp + (1-t)^p)
+  elseif c == "bezier" then
+    -- 二次貝茲：amt -1（慢起）～ 1（快起），0 = 直線；夾在範圍內才不會超出兩端點 -- quadratic ease, clamped so it never overshoots
+    local a = amt or 0; if a ~= a then a = 0 end
+    local cy = 0.5 + FUNC.clamp(a, -1, 1) * 0.5
+    return 2 * (1 - t) * t * cy + t * t
   elseif c == "expo" then
     -- Exponential ease：y = (1-exp(-k*t)) / (1-exp(-k))
     -- k>0 像電容充電（前快後慢），k<0 鏡射（前慢後快），k≈0 退回 linear

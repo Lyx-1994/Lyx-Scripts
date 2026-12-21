@@ -4,27 +4,21 @@
 -- ==========================================================================
 --[[
 @changelog
-  [New] Kill has three states: click to cycle Off → Kill Above → Kill All
-  [New] Hold and drag across Auto / Kill / Loop boxes to set many cues at once
-  [New] Alerts panel: every warning in one list, with Ignore All / Delete All / Restore All / Apply All
-  [New] Mouse wheel speed setting (Preferences > Shortcuts)
-  [New] Waveform resolution setting: Eco / High
-  [New] Colors tab: six base colors drive the whole theme; built-in themes can be duplicated
-  [Fix] Auto-Go no longer jumps or replays cues when GO is pressed during a chain
-  [Fix] Auto-Go after a group waits for the whole group to finish
-  [Fix] Auto-Go after a cue with a loop count starts once, after the last round
-  [Fix] The GO pointer stays where you put it while a chain is running
-  [Fix] Trimmed groups no longer start Auto-Go children twice
-  [Improve] Re# renumbers the selected cues only; children of a collapsed group are skipped
-  [Improve] Notes in the cue list open the native editor (Chinese / Japanese input works)
-  [Improve] A collapsed group shows the alert icon when a cue inside has one
-  [Fix] Digits 0 3 5 6 8 9 no longer look smaller in bold text
-  [Improve] Smooth, less sensitive mouse wheel scrolling
-  [Improve] Edit panel: wheel scrolls vertically, Shift + wheel scrolls horizontally
-  [Improve] Trim handles are easier to grab
-  [Improve] Route fader handles match the slim trim handles
-  [Improve] Faster waveform display at high zoom
-  [Remove] Separate pop-up windows for each warning
+  [New] Sample-accurate Auto-Go: chained cues, groups, loops, fades, pre-/post-waits and changed rates start exactly on time, independent of the buffer size
+  [New] Automation curves work again: Opt + drag a segment to bend it
+  [Fix] Trimmed cues end exactly at the trim point; no gap or overlap between chained cues and loop rounds
+  [Fix] A cue with a changed rate and a trimmed start played from the wrong position
+  [Fix] Changing the rate during playback no longer makes the sound jump
+  [Fix] Switching a wait or fade from Time to BPM now moves it onto the beat shown
+  [Fix] A FADE cue always takes its full time, also when its target ends earlier
+  [Fix] Safe mode after a quick Opt + click on an automation segment, or when the cue changed during a drag
+  [Fix] Errors when the window is resized or scaled very small
+  [Improve] Much lighter with long cue lists: only visible rows are drawn
+  [Improve] macOS: Chinese / Japanese input works in every text field (cue names, spacers, notes, show and theme names, output aliases, MIDI item names)
+  [Improve] The mouse wheel speed setting now applies to every drop-down list, menu and window
+  [Improve] Shift + wheel over a fully zoomed-out waveform scrolls the edit panel sideways
+  [Improve] Plug-in automation stays inside the plug-in's own range and is sent only when it changes
+  [Improve] After a window error, panels close first so the cue list and GO stay available
 ]]
 
 version = 0.96
@@ -100,6 +94,11 @@ FUNC = {}
 ---------------------------------------------------------------------
 ImGui = {}
 setmetatable(ImGui,{__index=function(_,k) return reaper["ImGui_"..k] end})
+-- 寬或高剛好是 0 時 ReaImGui 會直接報錯（視窗縮很小、欄位被擠到沒寬度）：統一補成 1px
+-- ReaImGui raises an error for a zero-sized InvisibleButton (tiny window, squeezed column): use 1 px instead
+function ImGui.InvisibleButton(c, id, w, h, flags)
+  return reaper.ImGui_InvisibleButton(c, id, w == 0 and 1 or w, h == 0 and 1 or h, flags)
+end
 -- 建立（或重建）ImGui 視窗環境。畫面繪製出錯時會重建一份乾淨的，見 main_loop
 -- create (or re-create) the ImGui context. After a drawing error a clean one is built again, see main_loop
 local function make_ctx()
@@ -138,6 +137,7 @@ dofile(SCRIPT_DIR .. "src/config.lua")
 dofile(SCRIPT_DIR .. "src/state.lua")
 dofile(SCRIPT_DIR .. "src/engine.lua")
 dofile(SCRIPT_DIR .. "src/cue.lua")
+dofile(SCRIPT_DIR .. "src/ahead.lua")
 dofile(SCRIPT_DIR .. "src/midi.lua")
 dofile(SCRIPT_DIR .. "src/midi_editor.lua")
 dofile(SCRIPT_DIR .. "src/io.lua")
@@ -433,10 +433,10 @@ end
 
 -- 主迴圈：引擎與畫面分開保護。任何一邊出錯都不會讓腳本停掉：
 --   引擎出錯 → 這一幀剩下的引擎工作略過，下一幀照常
---   畫面出錯 → 重建乾淨的視窗環境再畫；連續 3 次就進安全模式
+--   畫面出錯 → 放掉進行中的操作、重建視窗環境再畫；連續 2 次關掉面板只留主畫面；連續 3 次進安全模式
 -- main loop: engine and UI are guarded separately, so an error in either one cannot kill the script:
 --   engine error → the rest of this frame's engine work is skipped, next frame runs as usual
---   UI error     → a clean ImGui context is rebuilt; 3 in a row switches to safe mode
+--   UI error     → drop the current drag/edit and rebuild the ImGui context; 2 in a row closes the panels; 3 in a row is safe mode
 function main_loop()
   local want_quit = false
   pcall(function()
@@ -449,10 +449,11 @@ function main_loop()
   local keep = true
   if ui_fail_streak < 3 then
     if FUNC.safe_frame(function() keep = ui_frame() end, "window") then ui_fail_streak = 0
-    else ui_fail_streak = ui_fail_streak + 1; pcall(make_ctx) end
+    else ui_fail_streak = ui_fail_streak + 1; pcall(FUNC.ui_recover, ui_fail_streak); pcall(make_ctx) end
   elseif not FUNC.safe_frame(function() keep = fallback_frame() end, "safe-mode window") then
     quit(); return  -- 連安全模式都畫不出來：乾淨收尾後結束 -- even safe mode cannot draw: clean up and end
   end
+  FUNC.safe_frame(FUNC.ahead_refresh, "engine")  -- 剛才在畫面上按了 Kill / 改了 cue：不再成立的提前起播立刻取消 -- drop early starts the user just made obsolete
   if keep then reaper.defer(main_loop) else quit() end
 end
 

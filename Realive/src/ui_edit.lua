@@ -219,10 +219,11 @@ function FUNC.draw_edit_panel_inline()
     ImGui.PushFont(ctx, FONT, FUNC.sz(13))
     -- Name/Text
     ImGui.Text(ctx, "Text"); ImGui.SameLine(ctx, FUNC.sz(40))
-    ImGui.SetNextItemWidth(ctx, -FUNC.sz(14))
-    local nch, nnv = ImGui.InputText(ctx, "##sp_name", c.notes or "")
-    if ImGui.IsItemActive(ctx) then popup.edit_text_active = true end
-    if nch then apply("notes", nnv) end
+    local ids = {}; for _, si in ipairs(valid) do ids[#ids+1] = cues[si].id end
+    if FUNC.text_field("##sp_name", c.notes or "", -FUNC.sz(14), function(text)
+      for _, id in ipairs(ids) do local _, sc = FUNC.find_id(id); if sc then sc.notes = text end end
+      FUNC.save_cues()
+    end) then popup.edit_text_active = true end
     -- 文字對齊 -- text alignment (left/center/right)
     ImGui.Text(ctx, "Align"); ImGui.SameLine(ctx, FUNC.sz(40))
     local cur_align = c.spacer_align or 1

@@ -984,6 +984,23 @@ function FUNC.begin_scroll(id, ...)
   return open
 end
 
+-- 下拉選單、右鍵選單、視窗本身的滾輪也走同一套：在這裡統一包起來，以後新增的選單自動適用
+-- drop-downs, menus and windows use the same wheel: wrapped here once, so new ones get it automatically
+local function no_wheel(flags) return flags and flags & ImGui.WindowFlags_NoScrollWithMouse() ~= 0 end
+local function wheel_wrap(name, flags_at)
+  ImGui[name] = function(c, id, ...)
+    local raw = reaper["ImGui_" .. name]
+    if flags_at and no_wheel((select(flags_at, ...))) then return raw(c, id, ...) end
+    local key = name .. id
+    FUNC.scroll_pre(key, "y")
+    local open, extra = raw(c, id, ...)
+    if open then FUNC.scroll_post(key, "y")
+    else local s = scr(key); s.hov = false; s.rem = 0 end  -- 關著：不留上次的捲動 -- closed: forget the last scroll
+    return open, extra
+  end
+end
+wheel_wrap("BeginCombo"); wheel_wrap("BeginPopup", 1); wheel_wrap("BeginPopupModal", 2); wheel_wrap("BeginMenu"); wheel_wrap("Begin", 2)
+
 -- 卡片外框（edit 面板各區塊）-- card frame for edit sections
 function FUNC.ui_card(dl, x1, y1, x2, y2)
   ImGui.DrawList_AddRectFilled(dl, x1, y1, x2, y2, FUNC.dim_c(C.card), FUNC.rad("l"))

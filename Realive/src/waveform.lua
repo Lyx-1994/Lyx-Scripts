@@ -65,6 +65,8 @@ function FUNC.wf_wheel_action()
   return action, do_rev
 end
 
+function FUNC.wf_all_visible(view) return (view.zoom or 1) <= 1.001 and (view.zoom_target or 1) <= 1.001 end
+
 local WF_ECO_FULL_ZOOM = 4  -- Eco 放大到這倍數以上改畫全解析度 -- Eco switches to full resolution at this zoom
 function FUNC.wf_step(zoom)
   if prefs.wf_res == 1 or (zoom or 1) >= WF_ECO_FULL_ZOOM then return 1 end
@@ -1058,6 +1060,8 @@ function FUNC.draw_waveform_display(c, dl, cx, cy, cw, ch)
     if wheel ~= 0 then
       local action, do_rev = FUNC.wf_wheel_action()
       if not action then goto wheel_done end  -- 一般滾輪：不吃，交給面板上下捲 -- plain wheel: leave it for vertical panel scroll
+      -- 已經看到整個 cue，沒東西可捲：讓給 edit 面板水平捲動 -- the whole cue is already visible: let the edit panel scroll sideways instead
+      if action == "scroll" and FUNC.wf_all_visible(view) then goto wheel_done end
       FUNC.wheel_taken = true  -- edit 面板就不要再水平捲動 -- edit panel won't also h-scroll
       wheel = FUNC.wheel_amt(do_rev and -wheel or wheel)
       if action == "vzoom" then
@@ -2233,6 +2237,8 @@ function FUNC.draw_group_waveform(gc, dl, cx, cy, cw, ch, skip_ruler)
         end
         goto wheel_done
       end
+      -- 已經看到整個 cue，沒東西可捲：讓給 edit 面板水平捲動 -- the whole cue is already visible: let the edit panel scroll sideways instead
+      if action == "scroll" and FUNC.wf_all_visible(view) then goto wheel_done end
       FUNC.wheel_taken = true  -- edit 面板就不要再水平捲動 -- edit panel won't also h-scroll
       wheel = FUNC.wheel_amt(do_rev and -wheel or wheel)
       if action == "vzoom" then

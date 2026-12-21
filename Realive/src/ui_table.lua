@@ -279,6 +279,11 @@ function FUNC.draw_cue_table()
   end
   tbl.cell_oy = CELL_OY  -- 給 draw_ie 用（編輯框置中）-- used by draw_ie to center the edit field
 
+  local was_drawn, drawn, last_bot = tbl.drawn or {}, {}, nil
+  local view_y1 = select(2, ImGui.GetWindowPos(ctx)) - ROW_H
+  local view_y2 = view_y1 + ImGui.GetWindowHeight(ctx) + ROW_H * 2
+  local holding = ImGui.IsMouseDown(ctx, 0) or ImGui.IsMouseDown(ctx, 1) or ImGui.IsAnyItemActive(ctx)
+    or ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopupId() | ImGui.PopupFlags_AnyPopupLevel())
   for ci = 1, #cues do
     local c = cues[ci]
     if not c then goto continue end
@@ -306,6 +311,35 @@ function FUNC.draw_cue_table()
         ImGui.SetScrollHereY(ctx, tbl.nav_dir == -1 and 0.0 or 1.0)
       end
     end
+
+    if c.group_id then
+      -- 向上走group鏈，更新所有祖先group的last -- walk up group chain, update all ancestor groups' last
+      local gid = c.group_id
+      local depth_guard = 0
+      while gid and depth_guard < MAX_GROUP_DEPTH do
+        if not group_rows[gid] then group_rows[gid]={first=ci,last=ci}
+        else group_rows[gid].last=ci end
+        local _, gc = FUNC.find_id(gid)
+        gid = gc and gc.group_id or nil
+        depth_guard = depth_guard + 1
+      end
+    end
+    if c.type=="GROUP" then
+      local grp_depth = FUNC.cue_depth(c)  -- GROUP 自己的深度（用於框線縮排）
+      if not group_rows[c.id] then group_rows[c.id]={first=ci,last=ci,depth=grp_depth}
+      else group_rows[c.id].first=math.min(group_rows[c.id].first,ci); group_rows[c.id].depth=grp_depth end
+    end
+
+    -- 畫面外的列：留下列高、座標、群組範圍就好，內容不畫 -- off-screen row: keep its height, position and group range, skip the content
+    -- 例外：操作中（拖曳、選單、輸入）已經畫過的列要留著，不然捲出去操作會中斷 -- rows already shown stay while something is held or open, otherwise scrolling them away would cut it off
+    local offscreen = ry + ROW_H < view_y1 or ry > view_y2
+    if offscreen and not paint and not (holding and was_drawn[ci]) and tbl.nav_row ~= ci
+       and not (ie.active and ie.row == ci) and not (_scroll_to_next_go and ci == next_go) then
+      last_bot = ry + (tbl.bot_off or ROW_H)
+      tbl.row_screen[ci].y_bot = last_bot
+      goto continue
+    end
+    drawn[ci] = true; last_bot = nil
 
     -- Row BG
     -- cue_color: -1=clean/預設（在group中自動繼承）, 0=在group中手動設為none, >0=有自己顏色
@@ -359,24 +393,6 @@ function FUNC.draw_cue_table()
       ImGui.TableSetBgColor(ctx, ImGui.TableBgTarget_RowBg1(), FUNC.rgba(80, 80, 80, 180))
     end
 
-    if c.group_id then
-      -- 向上走group鏈，更新所有祖先group的last -- walk up group chain, update all ancestor groups' last
-      local gid = c.group_id
-      local depth_guard = 0
-      while gid and depth_guard < MAX_GROUP_DEPTH do
-        if not group_rows[gid] then group_rows[gid]={first=ci,last=ci}
-        else group_rows[gid].last=ci end
-        local _, gc = FUNC.find_id(gid)
-        gid = gc and gc.group_id or nil
-        depth_guard = depth_guard + 1
-      end
-    end
-    if c.type=="GROUP" then
-      local grp_depth = FUNC.cue_depth(c)  -- GROUP 自己的深度（用於框線縮排）
-      if not group_rows[c.id] then group_rows[c.id]={first=ci,last=ci,depth=grp_depth}
-      else group_rows[c.id].first=math.min(group_rows[c.id].first,ci); group_rows[c.id].depth=grp_depth end
-    end
-
     -- SPACER — 合併整列如同單一儲存格 -- SPACER: merged row looks like a single cell
     if c.type == "SPACER" then
       local editing = ie.active and ie.row == ci and ie.col == "notes"
@@ -391,7 +407,8 @@ function FUNC.draw_cue_table()
       local sp_rh = ImGui.GetTextLineHeightWithSpacing(ctx)  -- 普通行高 -- normal row height
       if not editing then
         if ImGui.IsItemClicked(ctx, ImGui.MouseButton_Left()) and FUNC.try_dbl("sp"..ci) then
-          FUNC.notes_edit_row(ci, ry, tbl.x1)
+          local _, iy1 = ImGui.GetItemRectMin(ctx); local _, iy2 = ImGui.GetItemRectMax(ctx)
+          FUNC.notes_edit_row(ci, tbl.x1, iy1, tbl.x2, iy2)
         end
         FUNC.cell_post(ci, c, false)
       end
@@ -541,7 +558,12 @@ function FUNC.draw_cue_table()
       ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
       ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
       if ImGui.Selectable(ctx, nd.."##nm"..ci, FUNC.is_sel(ci), ImGui.SelectableFlags_AllowDoubleClick()) then
-        if FUNC.try_dbl("nm"..ci) then FUNC.start_ie(ci, "name", c.name) end
+        if FUNC.try_dbl("nm"..ci) then popup.name_next = {id = c.id, t = reaper.time_precise()} end
+      end
+      local nmn = popup.name_next
+      if nmn and nmn.id == c.id then
+        popup.name_next = nil
+        if reaper.time_precise() - nmn.t < 0.5 then FUNC.name_edit_row(ci, nm_sx, ROW_Y0, nm_sx + nm_cw, ROW_Y0 + ROW_H) end  -- 捲到畫面外太久就算了 -- was off screen for too long: forget it
       end
       ImGui.PopStyleColor(ctx, 4)
       local nm_hov = ImGui.IsItemHovered(ctx)
@@ -1398,7 +1420,10 @@ function FUNC.draw_cue_table()
       ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered(), 0)
       ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive(), 0)
       if ImGui.Selectable(ctx, (nd2 ~= "" and nd2 or " ").."##nt"..ci, false, ImGui.SelectableFlags_AllowDoubleClick()) then
-        if FUNC.try_dbl("nt"..ci) then FUNC.notes_edit_row(ci, ROW_Y0, (ImGui.GetItemRectMin(ctx))) end
+        if FUNC.try_dbl("nt"..ci) then
+          local ix1 = ImGui.GetItemRectMin(ctx); local ix2 = ImGui.GetItemRectMax(ctx)
+          FUNC.notes_edit_row(ci, ix1, ROW_Y0, ix2, ROW_Y0 + ROW_H)
+        end
       end
       ImGui.PopStyleColor(ctx, 4)
       FUNC.cell_post(ci, c, false)
@@ -1414,17 +1439,18 @@ function FUNC.draw_cue_table()
       end
     end
     local _, ry2 = ImGui.GetCursorScreenPos(ctx)
-    if tbl.row_screen[ci] then tbl.row_screen[ci].y_bot = ry2 end
+    if tbl.row_screen[ci] then tbl.row_screen[ci].y_bot = ry2; tbl.bot_off = ry2 - ry end
     FUNC.draw_row_menu(ci, c)
 
     ::continue::
   end
 
   paint_update()
+  tbl.drawn = drawn
   tbl.nav_row = -1
   tbl.cell_oy = nil
   local _, body_ey = ImGui.GetCursorScreenPos(ctx)
-  tbl.y2 = body_ey  -- body底部Y座標 -- bottom of table body
+  tbl.y2 = last_bot or body_ey  -- body底部Y座標 -- bottom of table body
   ImGui.PopFont(ctx)
 
   -- Group borders

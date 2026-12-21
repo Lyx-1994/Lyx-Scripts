@@ -4,7 +4,7 @@
 
 -- popup失焦自動關閉(含子視窗判定) -- auto-close popup when it loses focus (child-aware)
 local function popup_lost_focus()
-  return not ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows())
+  return not FUNC.text_busy() and not ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows())
 end
 
 -- popup內Enter鍵檢查：InputText沒有focus時，Enter=確認關閉 -- Enter key closes popup when no InputText is focused
@@ -65,6 +65,7 @@ function FUNC.draw_settings()
   ImGui.SetNextWindowSize(ctx, total_w, FUNC.sz(600), ImGui.Cond_Always())
   ImGui.PushStyleColor(ctx, ImGui.Col_WindowBg(), C.chrome)
   ImGui.PushStyleColor(ctx, ImGui.Col_TitleBgActive(), C.chrome)
+  FUNC.text_refocus("settings")
   local vis, op = ImGui.Begin(ctx, "Preferences###Settings", true,
     ImGui.WindowFlags_NoDocking() | ImGui.WindowFlags_NoResize())
   if vis then
@@ -199,10 +200,9 @@ function FUNC.draw_settings()
       local notes_cx = ImGui.GetCursorPosX(ctx)
       local notes_avail = ImGui.GetContentRegionAvail(ctx)
       ImGui.SetCursorPosX(ctx, notes_cx + np)
-      local nch, nnv = ImGui.InputTextMultiline(ctx, "##proj_notes", project_notes,
-        notes_avail - np * 2, FUNC.sz(60), ImGui.InputTextFlags_None())
-      if nch then project_notes = nnv end
-      pref_notes_active = ImGui.IsItemActive(ctx)  -- 記錄notes是否在編輯中 -- track notes edit state
+      pref_notes_active = FUNC.text_field("##proj_notes", project_notes, notes_avail - np * 2, function(text)
+        project_notes = text; reaper.SetProjExtState(0, EXT.SECTION, "ProjectNotes", text)
+      end, {h = FUNC.sz(60), win = "settings"})  -- 記錄notes是否在編輯中 -- track notes edit state
       ImGui.Dummy(ctx, 0, np)
 
       -- ── Settings ── 設定
@@ -412,14 +412,14 @@ function FUNC.draw_settings()
           ImGui.Dummy(ctx, 0, FUNC.sz(6))
           sec_title("Save As")
           local sv_w = FUNC.sz(56)
-          ImGui.SetNextItemWidth(ctx, ImGui.GetContentRegionAvail(ctx) - sv_w - FUNC.sz(4))
-          local tnch, tnnv = ImGui.InputText(ctx, "##theme_name", popup.theme_name_buf)
-          if tnch then popup.theme_name_buf = tnnv end
+          FUNC.text_field("##theme_name", popup.theme_name_buf, ImGui.GetContentRegionAvail(ctx) - sv_w - FUNC.sz(4),
+            function(text) popup.theme_name_buf = text end, {win = "settings"})
           ImGui.SameLine(ctx, 0, FUNC.sz(4))
           local nm = popup.theme_name_buf
-          local bad = nm == "" or nm == "Custom" or FUNC.theme_is_builtin(nm)
-          if FUNC.ui_btn("##theme_save", "Save", "primary", {w=sv_w, h=fh, disabled=bad}) and not bad then
-            FUNC.save_theme(nm)
+          local function bad(n) return n == "" or n == "Custom" or FUNC.theme_is_builtin(n) end
+          local off = bad(nm) and not popup.notes_pending
+          if FUNC.ui_btn("##theme_save", "Save", "primary", {w=sv_w, h=fh, disabled=off}) and not off then
+            FUNC.after_text(function() if not bad(popup.theme_name_buf) then FUNC.save_theme(popup.theme_name_buf) end end)
           end
           if theme_cur ~= "Custom" then
             if FUNC.ui_btn("##theme_del", "Delete \""..theme_cur.."\"", "ghost", {h=fh}) then
@@ -648,6 +648,7 @@ function FUNC.draw_output_maps()
   ImGui.SetNextWindowSize(ctx, win_w, win_h, ImGui.Cond_FirstUseEver())
   ImGui.PushStyleColor(ctx, ImGui.Col_WindowBg(), C.chrome)
   ImGui.PushStyleColor(ctx, ImGui.Col_TitleBgActive(), C.chrome)
+  FUNC.text_refocus("output_maps")
   local vis, op = ImGui.Begin(ctx, "Output Maps###OutputMaps", true,
     ImGui.WindowFlags_NoDocking() | ImGui.WindowFlags_NoCollapse())
   if vis then
@@ -902,7 +903,12 @@ function FUNC.draw_output_maps()
 
         -- ─── 別稱 ─── alias
         local alias_x = rx + num_w + pad + name_w + pad
-        if om.edit_alias_idx == oi then
+        if om.edit_alias_idx == oi and FUNC.text_open(e.alias, alias_x, ry, alias_x + alias_w, ry + row_h, function(text, how)
+            e.alias = text; FUNC.omap_save()
+            if how == "tab" and oi < #output_map_order then om.edit_alias_idx = oi + 1 end  -- Tab：跳下一列 -- Tab goes to the next row
+          end, {line = true, win = "output_maps"}) then
+          om.edit_alias_idx = nil
+        elseif om.edit_alias_idx == oi then
           ImGui.SetCursorScreenPos(ctx, alias_x, ry + 1)
           ImGui.SetNextItemWidth(ctx, alias_w)
           ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding(), 2, 1)
@@ -1100,14 +1106,23 @@ function FUNC.draw_save_popup()
   if not popup.save then return end
   ImGui.SetNextWindowSize(ctx, FUNC.sz(340), FUNC.sz(140), ImGui.Cond_FirstUseEver())
   ImGui.PushStyleColor(ctx, ImGui.Col_WindowBg(), C.chrome)
+  FUNC.text_refocus("save")
   local vis, op = ImGui.Begin(ctx, "Save Show###SaveShow", true, ImGui.WindowFlags_NoDocking())
   if vis then
     if popup_lost_focus() then op = false end  -- 失焦自動關閉
     ImGui.PushFont(ctx, FONT, FUNC.sz(14))
     ImGui.Text(ctx, "Show title:")
-    ImGui.SetNextItemWidth(ctx, -1)
-    local ch, nv = ImGui.InputText(ctx, "##stitle", popup.save_title_buf)
-    if ch then popup.save_title_buf = nv end
+    -- 已有同名 show 就先問要不要覆蓋 -- ask before overwriting a show of the same name
+    local function save_it()
+      if popup.save_title_buf == "" then return end
+      for _, t in ipairs(FUNC.get_show_titles()) do if t == popup.save_title_buf then popup.save_overwrite = true; return end end
+      FUNC.save_show(popup.save_title_buf); popup.save = false
+    end
+    FUNC.text_field("##stitle", popup.save_title_buf, -1, function(text, how)
+      if text ~= popup.save_title_buf then popup.save_overwrite = false end
+      popup.save_title_buf = text
+      if how == "ret" then save_it() end
+    end, {win = "save"})
 
     ImGui.Dummy(ctx, 0, FUNC.sz(4))
 
@@ -1124,12 +1139,7 @@ function FUNC.draw_save_popup()
       ImGui.PushStyleColor(ctx, ImGui.Col_Button(), C.primary)
       ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), C.primary_h)
       ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive(), C.primary_hi)
-      if (ImGui.Button(ctx, "Save", FUNC.sz(80), FUNC.sz(26)) or popup_enter_pressed()) and popup.save_title_buf ~= "" then
-        local exists = false
-        for _, t in ipairs(FUNC.get_show_titles()) do if t == popup.save_title_buf then exists = true; break end end
-        if exists then popup.save_overwrite = true
-        else FUNC.save_show(popup.save_title_buf); popup.save = false end
-      end
+      if ImGui.Button(ctx, "Save", FUNC.sz(80), FUNC.sz(26)) or popup_enter_pressed() then FUNC.after_text(save_it) end
       ImGui.PopStyleColor(ctx, 3)
     end
     ImGui.SameLine(ctx)

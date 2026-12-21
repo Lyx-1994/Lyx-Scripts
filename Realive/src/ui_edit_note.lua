@@ -5,55 +5,137 @@ local NOTES_DLG = (debug.getinfo(1, "S").source:match("@(.+[/\\])") or "") .. ".
 
 local TMP_IN, TMP_OUT = "/tmp/_realive_notes_in.txt", "/tmp/_realive_notes_out.txt"
 
--- 原生編輯框（tools/notes_dialog.js，中文輸入法正常）：蓋在 x1,y1–x2,y2（ImGui 座標）上。Edit 面板和表格共用
--- 回傳 false = 這台不是 macOS，呼叫端改用 ImGui 輸入框
--- native editor overlaid on the given ImGui rect (IME works), shared by the edit panel and the table.
--- returns false when not on macOS so the caller can fall back to an ImGui field
-function FUNC.notes_open(ids, text, x1, y1, x2, y2)
-  if not (reaper.GetOS() or ""):find("[Oo][Ss]") then return false end
-  if popup.notes_pending then  -- 已經開著就不再開；程序當掉時解除卡住 -- already open; recover if the editor process died
+-- 這台能不能用原生輸入框（macOS）。不行的話呼叫端用 ImGui 輸入框 -- native text entry available (macOS)? If not, callers use an ImGui field
+FUNC.native_text = (reaper.GetOS() or ""):find("[Oo][Ss]") ~= nil
+
+-- 原生輸入框（tools/notes_dialog.js，中文輸入法正常）：蓋在 x1,y1–x2,y2（ImGui 座標）上。所有會打文字的欄位共用
+-- on_save(text, how)：存檔時呼叫；how = "ret"（Return）／"tab"／nil（點到別處）。取消就不呼叫
+-- opts.line = 單行框；opts.win = 所在彈窗的 popup 名稱（打字時彈窗不會因為失焦而關掉）
+-- native text field over the given ImGui rect (IME works), shared by every text entry. on_save(text, how) runs on save only;
+-- opts.line = one-line field; opts.win = the popup it sits in, kept open while typing
+function FUNC.text_open(text, x1, y1, x2, y2, on_save, opts)
+  if not FUNC.native_text then return false end
+  opts = opts or {}
+  local job = {text=text, x1=x1, y1=y1, x2=x2, y2=y2, on_save=on_save, win=opts.win}
+  if popup.notes_pending then  -- 已經開著：等它存好再開這一個；程序當掉時解除卡住 -- one is open: open this one after it saves; recover if the editor process died
     local ph = io.popen("pgrep -f notes_dialog.js")
     local alive = ph and ph:read("*a") or ""; if ph then ph:close() end
-    if alive ~= "" then return true end
+    if alive ~= "" then popup.text_next = {job, opts}; return true end
   end
   local fi = io.open(TMP_IN, "w"); if not fi then return false end
   fi:write(text); fi:close()
   os.remove(TMP_OUT)  -- 刪除舊的結果以免誤判 -- remove stale output
-  popup.notes_pending = {cue_ids = ids}
+  popup.notes_pending = job
   -- ImGui 座標（左上原點）→ macOS 原生座標（左下原點）-- ImGui coords (top-left) → native Cocoa (bottom-left)
   local nx, ny = ImGui.PointConvertNative(ctx, x1, y2, true)
   local function shq(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
-  os.execute(string.format("osascript -l JavaScript %s %s %s %d %d %d %d %d &",
+  os.execute(string.format("osascript -l JavaScript %s %s %s %d %d %d %d %d %d %d%s &",
     shq(NOTES_DLG), shq(TMP_IN), shq(TMP_OUT),
-    math.floor(nx), math.floor(ny), math.floor(x2 - x1), math.floor(y2 - y1), math.floor(FUNC.sz(13))))
+    math.floor(nx), math.floor(ny), math.floor(x2 - x1), math.floor(y2 - y1), math.floor(FUNC.sz(13)),
+    C.field, C.text, opts.line and " --line" or ""))
   return true
 end
 
--- 每幀檢查編輯框存檔了沒；Edit 面板關著也要收得到 -- per-frame check for the editor's result, also with the edit panel closed
+-- 每幀檢查輸入框結束了沒；面板關著也要收得到 -- per-frame check for the field's result, also with the panel closed
 function FUNC.notes_poll()
-  if not popup.notes_pending then return end
+  local job = popup.notes_pending; if not job then return end
   local f = io.open(TMP_OUT, "r"); if not f then return end
   local result = f:read("*a"); f:close()
   os.remove(TMP_OUT)
-  if not result:find("__RLCXL__", 1, true) then
-    local new_text = result:gsub("\n+$", "")
-    for _, id in ipairs(popup.notes_pending.cue_ids) do
+  local nxt, go = popup.text_next, popup.text_after
+  popup.notes_pending = nil; popup.text_next = nil; popup.text_after = nil
+  local how
+  if result:find("__RLCXL__", 1, true) then how = "cancel"
+  else
+    local t, h = result:match("^(.*)\30(%a+)$")
+    how = h; job.on_save(((t or result):gsub("\n+$", "")), h)
+  end
+  popup.text_back = {t = reaper.time_precise(), win = how and job.win or nil}  -- 用鍵盤結束才把焦點還給彈窗 -- give the focus back to the popup only when ended by a key
+  if go then go() end
+  if nxt then local j, o = nxt[1], nxt[2]; FUNC.text_open(j.text, j.x1, j.y1, j.x2, j.y2, j.on_save, o) end
+end
+-- 正在打字（或剛結束、焦點還沒回來）：彈窗不要因為失焦關掉 -- typing, or just finished and the focus is not back yet: popups must not close
+function FUNC.text_busy()
+  return popup.notes_pending ~= nil or (popup.text_back ~= nil and reaper.time_precise() - popup.text_back.t < 1)
+end
+-- 彈窗 Begin 之前呼叫：打完字把焦點拿回來 -- before a popup's Begin: take the focus back after typing
+function FUNC.text_refocus(win)
+  local b = popup.text_back
+  if b and b.win == win and reaper.time_precise() - b.t < 1 then
+    if ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_AnyWindow()) then b.win = nil else ImGui.SetNextWindowFocus(ctx) end
+  end
+end
+-- 按鈕要用到剛打的字：等輸入框存好再做 -- a button that needs the text just typed: wait until the field has saved
+function FUNC.after_text(fn) if popup.notes_pending then popup.text_after = fn else fn() end end
+
+-- 文字欄位：外觀同 ImGui 輸入框；macOS 點下去開原生輸入框，其他系統直接用 ImGui 的
+-- w = 寬（負值＝離右邊多遠，同 SetNextItemWidth）；opts.h = 高（給了就是多行）；opts.win 同 text_open；回傳是否正在輸入
+-- text field that looks like ImGui's; on macOS a click opens the native one. opts.h makes it multi-line. Returns whether it is being edited
+function FUNC.text_field(id, text, w, on_save, opts)
+  opts = opts or {}
+  if not FUNC.native_text then
+    local ch, nv
+    if opts.h then ch, nv = ImGui.InputTextMultiline(ctx, id, text, w, opts.h)
+    else ImGui.SetNextItemWidth(ctx, w); ch, nv = ImGui.InputText(ctx, id, text) end
+    if ch then on_save(nv) end
+    return ImGui.IsItemActive(ctx)
+  end
+  local px, py = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FramePadding())
+  local x1, y1 = ImGui.GetCursorScreenPos(ctx)
+  if w <= 0 then w = math.max(1, ImGui.GetContentRegionAvail(ctx) + w) end
+  local h = opts.h or ImGui.GetFrameHeight(ctx)
+  local x2, y2 = x1 + w, y1 + h
+  local clicked = ImGui.InvisibleButton(ctx, id, w, h)
+  if ImGui.IsItemHovered(ctx) then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_TextInput()) end
+  local dl, rad = ImGui.GetWindowDrawList(ctx), (ImGui.GetStyleVar(ctx, ImGui.StyleVar_FrameRounding()))
+  ImGui.DrawList_AddRectFilled(dl, x1, y1, x2, y2, ImGui.GetColor(ctx, ImGui.Col_FrameBg()), rad)
+  local bs = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FrameBorderSize())
+  if bs > 0 then ImGui.DrawList_AddRect(dl, x1, y1, x2, y2, ImGui.GetColor(ctx, ImGui.Col_Border()), rad, 0, bs) end
+  ImGui.PushClipRect(ctx, x1 + px, y1 + 1, x2 - px, y2 - 1, true)
+  ImGui.DrawList_AddTextEx(dl, nil, ImGui.GetFontSize(ctx), x1 + px, y1 + py, ImGui.GetColor(ctx, ImGui.Col_Text()), text, opts.h and w - px * 2 or 0)
+  ImGui.PopClipRect(ctx)
+  if clicked then FUNC.text_open(text, x1 + 1, y1 + 1, x2 - 1, y2 - 1, on_save, {line = not opts.h, win = opts.win}) end
+  return false
+end
+
+-- 存回 cue 的 Notes -- write the result back into the cues' notes
+local function notes_save(ids)
+  return function(text)
+    for _, id in ipairs(ids) do
       local _, cue = FUNC.find_id(id)
-      if cue then cue.notes = cue.type == "SPACER" and new_text:gsub("\n+", " ") or new_text end  -- SPACER 只有一行 -- a spacer is one line
+      if cue then cue.notes = cue.type == "SPACER" and text:gsub("\n+", " ") or text end  -- SPACER 只有一行 -- a spacer is one line
     end
     FUNC.save_cues()
   end
-  popup.notes_pending = nil
 end
 
--- 表格裡雙擊 Notes（或 SPACER）：從那一列往下開；下面不夠就往上推 -- double-click in the table: open from that row down, pushed up if it would leave the table
-function FUNC.notes_edit_row(ci, y, x)
+-- 表格裡雙擊 Name：Return 存、Tab 存完跳下一列 -- double-click a name in the table: Return saves, Tab saves and goes to the next row
+function FUNC.name_edit_row(ci, x1, y1, x2, y2)
+  local id = cues[ci].id
+  local ok = FUNC.text_open(cues[ci].name, x1, y1, x2, y2, function(text, how)
+    local i, c = FUNC.find_id(id); if not c then return end
+    c.name = text; FUNC.save_cues()
+    local n = how == "tab" and FUNC.next_edit_row(i)
+    if n and cues[n] then popup.name_next = {id = cues[n].id, t = reaper.time_precise()}; FUNC.sel1(n) end  -- 那一列畫出來時就會打開 -- opens when that row is drawn
+  end, {line = true})
+  if not ok then FUNC.start_ie(ci, "name", cues[ci].name) end
+end
+
+-- 表格裡雙擊 Notes（或 SPACER）：單行框剛好蓋住那一格；已有多行內容才開大框 -- double-click in the table: a one-line field over the cell; multi-line notes get the full box
+function FUNC.notes_edit_row(ci, x1, y1, x2, y2)
   local c = cues[ci]
-  local h = FUNC.sz(c.type == "SPACER" and 64 or 120)
-  local x1 = math.max(tbl.x1, math.min(x, tbl.x2 - FUNC.sz(320)))
-  local _, wy = ImGui.GetWindowPos(ctx)
-  local y1 = math.max(wy, math.min(y, wy + ImGui.GetWindowHeight(ctx) - h))
-  if not FUNC.notes_open({c.id}, c.notes or "", x1, y1, tbl.x2, y1 + h) then FUNC.start_ie(ci, "notes", c.notes or "") end
+  local text = c.notes or ""
+  local ok
+  if c.type ~= "SPACER" and text:find("\n") then
+    local h = FUNC.sz(120)
+    local bx1 = math.max(tbl.x1, math.min(x1, tbl.x2 - FUNC.sz(320)))
+    local _, wy = ImGui.GetWindowPos(ctx)
+    local by1 = math.max(wy, math.min(y1, wy + ImGui.GetWindowHeight(ctx) - h))
+    ok = FUNC.text_open(text, bx1, by1, tbl.x2, by1 + h, notes_save({c.id}))
+  else
+    ok = FUNC.text_open(text, x1, y1, x2, y2, notes_save({c.id}), {line = true})
+  end
+  if not ok then FUNC.start_ie(ci, "notes", text) end
 end
 
 function FUNC.draw_edit_section_note(c, apply, multi, valid, ectx)
@@ -159,6 +241,6 @@ function FUNC.draw_edit_section_note(c, apply, multi, valid, ectx)
             dx2, dy2 = math.min(dx2, cr[3]), math.min(dy2, cr[4])
           end
           if dx2 - dx1 < FUNC.sz(40) or dy2 - dy1 < FUNC.sz(20) then return end  -- 幾乎整塊被裁掉：不開 -- mostly hidden: don't open
-          FUNC.notes_open(ids, not multi and (c.notes or "") or "", dx1, dy1, dx2, dy2)
+          FUNC.text_open(not multi and (c.notes or "") or "", dx1, dy1, dx2, dy2, notes_save(ids))
         end
 end

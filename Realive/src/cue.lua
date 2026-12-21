@@ -595,6 +595,42 @@ function FUNC.apply_parent_group_trim(c)
   end
 end
 
+-- 有 trim 的 group：哪些 child 要播、各在 group 開始後幾秒、各自被裁掉多少。實際播放和提前起播共用
+-- trimmed group: which children play, how long after the group starts, and how much is cut; shared by playback and the early start
+-- {idx, cue, delay, pre = pre-wait 覆寫, rts/rte = child 的起訖}
+function FUNC.group_plan(gc)
+  local g_ts = gc.trim_start or 0
+  local gl = FUNC.group_lanes(gc)
+  local g_te = ((gc.trim_end or 0) > 0) and gc.trim_end or gl.dur_pos  -- 播放長度用正時段(不含視覺 prefix) -- positive playable dur only
+  local out = {}
+  for _, lane in ipairs(gl.lanes) do
+    for _, entry in ipairs(lane.entries) do
+      local cc = entry.cue
+      local a_s = entry.offset + entry.pre   -- 音訊起點(GROUP時間軸) -- audio start on GROUP timeline
+      local a_e = a_s + entry.eff_dur        -- 音訊終點 -- audio end
+      if a_e > g_ts and a_s < g_te then
+        -- 延遲 = child在GROUP時間軸的位置 - GROUP trim起點 -- delay from GROUP trim start
+        local e = {idx = entry.idx, cue = cc, delay = math.max(0, entry.offset - g_ts)}
+        if cc.type == "PLAY" then
+          local cr = (cc.rate and cc.rate > 0) and cc.rate or 1.0
+          local orig_te = (cc.trim_end and cc.trim_end > 0) and cc.trim_end or FUNC.calc_dur(cc.track_idx)
+          -- C10 絕對 timecode：group trim 在 child 既有 trim 之上額外裁剪
+          -- absolute timecode model: GROUP trim cuts on top of child's existing trim
+          e.rts = (cc.trim_start or 0) + math.max(0, g_ts - a_s) * cr
+          e.rte = orig_te - math.max(0, a_e - g_te) * cr
+        end
+        if g_ts > a_s then
+          if e.delay < 0.001 then e.pre = 0 end  -- trim 已越過 pre_wait -- trim starts past the pre-wait
+        elseif entry.pre > 0 and g_ts > entry.offset then
+          e.pre = math.max(0, a_s - g_ts)  -- 只砍到一部分 pre_wait -- only part of the pre-wait is cut
+        end
+        out[#out+1] = e
+      end
+    end
+  end
+  return out
+end
+
 function FUNC.exec_cue(ci)
   if ci<1 or ci>#cues then return end;local c=cues[ci]
   if c._broken then return end  -- 損壞 cue：禁止執行 -- broken cue: refuse to play
@@ -654,14 +690,14 @@ function FUNC.exec_cue(ci)
         end
       end
     end
-    c.play_t0=reaper.time_precise()
+    c.play_t0=FUNC.tnow()
     local targets = FUNC.get_target_cues(c)
     local any_active = false
     local fade_done_count = 0
     local fade_total = #targets
     for _, ftc in ipairs(targets) do
       FUNC.cancel_fades_cue(ftc)
-      if FUNC.cue_has_pv(ftc) or FUNC.cue_is_active(ftc) then
+      if ftc.state ~= STATE.DONE and (FUNC.cue_has_pv(ftc) or FUNC.cue_is_active(ftc)) then  -- DONE = 已經播完 -- DONE = already finished
         any_active = true
         -- 只啟用enabled的參數 -- only include enabled params
         local fade_opts = {owner = c.id}
@@ -702,53 +738,22 @@ function FUNC.exec_cue(ci)
     local has_gtrim = g_ts > 0.001 or g_te_raw > 0.001
     c._grp_run = has_gtrim and "timed" or "chain"  -- 整組播放中；timed = 子 cue 由計時器排好，不靠連鎖 -- whole group running; timed = children are scheduled by timers, not chained
     if has_gtrim then
-      -- GROUP trim 模式：用lane分析計算每個child的時間位置 -- use lane analysis for child timing
-      local gl = FUNC.group_lanes(c)
-      local gdur = gl.dur_pos  -- 播放長度用正時段(不含視覺 prefix) -- positive playable dur only
-      local g_te = (g_te_raw > 0) and g_te_raw or gdur
-      for _, lane in ipairs(gl.lanes) do
-        for _, entry in ipairs(lane.entries) do
-          local cc = entry.cue
-          local a_s = entry.offset + entry.pre   -- 音訊起點(GROUP時間軸) -- audio start on GROUP timeline
-          local a_e = a_s + entry.eff_dur        -- 音訊終點 -- audio end
-          if a_e <= g_ts or a_s >= g_te then goto gtrim_skip end  -- 完全在窗口外 -- fully outside window
-          if cc.type == "PLAY" then
-            local cr = (cc.rate and cc.rate > 0) and cc.rate or 1.0
-            local orig_ts = cc.trim_start or 0
-            local raw = FUNC.calc_dur(cc.track_idx)
-            local orig_te = (cc.trim_end and cc.trim_end > 0) and cc.trim_end or raw
-            -- C10 絕對 timecode：group trim 在 child 既有 trim 之上額外裁剪
-            -- absolute timecode model: GROUP trim cuts on top of child's existing trim
-            local extra_start = math.max(0, g_ts - a_s) * cr
-            local extra_end = math.max(0, a_e - g_te) * cr
-            cc._rt_trim_start = orig_ts + extra_start
-            cc._rt_trim_end = orig_te - extra_end
-          end
-          -- 延遲 = child在GROUP時間軸的位置 - GROUP trim起點 -- delay from GROUP trim start
-          local child_start = entry.offset  -- 包含pre_wait的起始時間 -- includes pre_wait
-          local delay = math.max(0, child_start - g_ts)
-          -- 如果GROUP trim跳過了pre_wait，也要跳過child的pre_wait -- skip pre_wait if GROUP trim past it
-          local skip_pre = (g_ts > entry.offset + entry.pre)  -- GROUP trim已超過pre_wait
-          -- 部分砍 pre：g_ts 落在 [entry.offset, entry.offset+entry.pre) 內 → 縮短 pre_wait
-          -- partial pre trim: g_ts inside child's pre window → shrink pre_wait via _rt override
-          if not skip_pre and entry.pre > 0 and g_ts > entry.offset then
-            cc._rt_pre_wait = math.max(0, entry.offset + entry.pre - g_ts)
-          end
-          if delay < 0.001 then
-            if skip_pre then cc._rt_pre_wait = 0 end  -- trim 已越過 pre_wait -- trim starts past the pre-wait
-            preview(entry.idx, true, c._fire_org)
-          else
-            local child = cc  -- 記 cue 本身，不記列號 -- remember the cue itself, not its row
-            active_timers[#active_timers+1] = {
-              t0 = FUNC.tnow(), dur = delay, ci = -1,
-              tt = "group_child", cue_id = c.id,
-              cb = function()
-                local idx = FUNC.find_id(child.id); if not idx then return end
-                preview(idx, true, c._fire_org)
-              end
-            }
-          end
-          ::gtrim_skip::
+      -- GROUP trim 模式：每個child的時間位置由 group_plan 算好 -- children are placed by group_plan
+      for _, e in ipairs(FUNC.group_plan(c)) do
+        local child = e.cue  -- 記 cue 本身，不記列號 -- remember the cue itself, not its row
+        if child.type == "PLAY" then child._rt_trim_start = e.rts; child._rt_trim_end = e.rte end
+        child._rt_pre_wait = e.pre
+        if e.delay < 0.001 then
+          preview(e.idx, true, c._fire_org)
+        else
+          active_timers[#active_timers+1] = {
+            t0 = FUNC.tnow(), dur = e.delay, ci = -1,
+            tt = "group_child", cue_id = c.id, child = child.id, ch = FUNC.chain(),
+            cb = function()
+              local idx = FUNC.find_id(child.id); if not idx then return end
+              preview(idx, true, c._fire_org)
+            end
+          }
         end
       end
     else
@@ -820,7 +825,8 @@ end
 -- If the next cue has already been fired since the chain began, it is not fired again (that made two chains race = jumping cues)
 local _fire_seq = 0
 -- org：由連鎖或 group 觸發時傳入；手動觸發不傳 -- org: passed when fired by a chain or a group; nil = fired by hand
-function preview(ci,is_child,org)
+function preview(ci,is_child,org) FUNC.together(nil, FUNC.fire, ci, org) end
+function FUNC.fire(ci,org)
   if ci<1 or ci>#cues then return end;local c=cues[ci]
   _fire_seq = _fire_seq + 1
   c._fire_n = _fire_seq; c._fire_org = org or _fire_seq
@@ -842,7 +848,8 @@ end
 
 -- group 裡是否還有東西在播／在等。無限 loop 播完第一輪就算完成（跟單一 cue 的規則相同）
 -- anything in the group still playing or waiting? An endless loop counts as finished after its first round (same rule as a single cue)
-function FUNC.group_busy(gc, seen)
+-- done：這些 cue id 當作已經播完（預測用）-- done: treat these cue ids as finished (used when looking ahead)
+function FUNC.group_busy(gc, seen, done)
   seen = seen or {}; if seen[gc.id] then return false end; seen[gc.id] = true
   if _exec_group_stack and _exec_group_stack[gc.id] then return true end
   for _, t in ipairs(active_timers) do if t.cue_id == gc.id and t.tt == "group_child" then return true end end
@@ -850,8 +857,8 @@ function FUNC.group_busy(gc, seen)
     local c = cues[ch]
     if c then
       local st = c.state
-      if (st == STATE.RUNNING or st == STATE.PREWAIT or st == STATE.POSTWAIT) and not (c.loop and c.loop_go_fired) then return true end
-      if c.type == "GROUP" and FUNC.group_busy(c, seen) then return true end
+      if (st == STATE.RUNNING or st == STATE.PREWAIT or st == STATE.POSTWAIT) and not (c.loop and c.loop_go_fired) and not (done and done[c.id]) then return true end
+      if c.type == "GROUP" and FUNC.group_busy(c, seen, done) then return true end
     end
   end
   return false
@@ -881,23 +888,28 @@ local function advance_go(ci)
   if j > #cues then next_go = ci; next_go_hidden = true else next_go = j end
 end
 
--- 連鎖：ci 播完，同一層的下一個 cue 若勾 Auto-Go 就啟動；整個 group 播完則由 group 往外接
--- chain: when ci ends, start the next cue on the same level if it has auto-go; a finished group chains on as a whole
-local function follow(ci, org)
+-- 連鎖規則：ci 播完後輪到誰。回傳 "cue", 列號 = 同一層的下一個勾了 Auto-Go；"group", 列號 = 整組播完，由 group 往外接；nil = 沒有
+-- chain rule: what comes after ci. "cue", row = next cue on the same level with auto-go; "group", row = the whole group is finished and chains on; nil = nothing
+function FUNC.next_start(ci, org, done)
   local c = cues[ci]
   org = org or c._fire_org or 0
   local gi, gc; if c.group_id then gi, gc = FUNC.find_id(c.group_id) end
   local j = next_after(ci)
   if j > #cues or cues[j].group_id ~= c.group_id then j = nil end
-  if j and cues[j].auto_go and not (gc and gc._grp_run == "timed") and (cues[j]._fire_n or 0) <= org then
+  if j and cues[j].auto_go and not (gc and gc._grp_run == "timed") and (cues[j]._fire_n or 0) <= org then return "cue", j, org end
+  if gc and (gc._grp_run or not j) and not FUNC.group_busy(gc, nil, done) then
+    return "group", gi, gc._grp_run and gc._fire_org or org  -- 沒有 _grp_run = 手動逐一播到最後一個子 cue -- no _grp_run = children stepped through by hand
+  end
+end
+local function follow(ci, org)
+  local kind, j, o = FUNC.next_start(ci, org)
+  if kind == "cue" then
     -- 游標正停在它上面才往前推；使用者移到別處就不動 -- only advance a pointer that sits on it; leave it where the user parked it
     if next_go == j then advance_go(j) end
-    preview(j, false, org); return true
-  end
-  if gc and (gc._grp_run or not j) and not FUNC.group_busy(gc) then
-    if not gc._grp_run then gc._fire_org = org end  -- 手動逐一播到最後一個子 cue -- children stepped through by hand
-    gc._grp_run = nil
-    FUNC.check_post(gi); return true
+    preview(j, false, o); return true
+  elseif kind == "group" then
+    cues[j]._fire_org = o; cues[j]._grp_run = nil
+    FUNC.check_post(j); return true
   end
   return false
 end
@@ -1056,6 +1068,7 @@ end
 -- stop and restore everything right now: sound, timers, fades, pauses, MIDI notes/record-arm, track state. Safe to call repeatedly.
 function FUNC.hard_stop_all()
   soft_kill={};active_fades={};active_timers={};paused_cues={};cancelled_fades={}
+  FUNC.ahead_stop()
   if FUNC.wf_sel_stop then FUNC.wf_sel_stop() end  -- 波形選取試聽 -- waveform range audition
   FUNC.pv_stop_all()
   for _,c in ipairs(cues) do

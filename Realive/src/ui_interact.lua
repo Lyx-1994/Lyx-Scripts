@@ -161,6 +161,13 @@ end
 local IE_MONO_Y_FIX = 4  -- mono字體InputText垂直偏移修正(px) -- mono font InputText vertical offset fix
 local IE_MONO_COLS = {volume=true, pre_wait=true, post_wait=true, fade_time=true}
 
+-- Tab 要跳去的下一列：跳過SPACER和收合GROUP的children -- row Tab goes to: skips spacers and collapsed group children
+function FUNC.next_edit_row(ci)
+  local n = ci + 1
+  while cues[n] and (cues[n].type == "SPACER" or (cues[n].group_id and collapsed_groups[cues[n].group_id])) do n = n + 1 end
+  return n
+end
+
 function FUNC.draw_ie(ci,col,w)
   if not(ie.active and ie.row==ci and ie.col==col) then return false end
   -- mono字體欄位的InputText偏高，往下推修正 -- fix mono font InputText vertical alignment
@@ -183,14 +190,7 @@ function FUNC.draw_ie(ci,col,w)
   local commit = ImGui.IsItemDeactivatedAfterEdit(ctx)
   if ImGui.IsItemActive(ctx) and ImGui.IsKeyPressed(ctx, ImGui.Key_Tab()) then
     FUNC.commit_ie()
-    -- 跳過SPACER和收合GROUP的children -- skip spacers and collapsed group children
-    local next_ci = ci + 1
-    while next_ci <= #cues do
-      local nc2 = cues[next_ci]
-      if nc2.type == "SPACER" then next_ci = next_ci + 1
-      elseif nc2.group_id and collapsed_groups[nc2.group_id] then next_ci = next_ci + 1
-      else break end
-    end
+    local next_ci = FUNC.next_edit_row(ci)
     if next_ci >= 1 and next_ci <= #cues then
       local nc = cues[next_ci]
       local init = ""

@@ -3,6 +3,8 @@
   @author Lyx
   @version 1.0.0
   @license MIT
+  @changelog
+    [Fix] The transport no longer stays blocked if an error happens while the tuner closes
   @provides
     [main] Lyx_Tuner toggle.lua
   @about

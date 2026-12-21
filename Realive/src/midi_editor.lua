@@ -1101,6 +1101,7 @@ function FUNC.midi_editor_handle_wheel(c, L, hovered)
   local action = FUNC.wf_wheel_action()
   local wheel = wheel_v ~= 0 and wheel_v or (action and wheel_h or 0)  -- 沒按鍵時的水平雜訊不算 -- sideways noise without a modifier doesn't count
   if wheel == 0 then return end
+  if action == "scroll" and L.h_span >= L.dur_qn - 0.001 then return end  -- 已經看到整段：讓給 edit 面板水平捲動 -- all visible: let the edit panel scroll sideways
   wheel = FUNC.wheel_amt(wheel)
   FUNC.wheel_taken = true  -- edit 面板就不要再水平捲動 -- edit panel won't also h-scroll
   local view = c.midi_view

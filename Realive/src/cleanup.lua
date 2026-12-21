@@ -15,6 +15,19 @@ function FUNC.clear_inner_sels()
     if c._midi_msg_sel then c._midi_msg_sel = {} end
   end
 end
+-- 畫面出錯後的復原：放掉進行中的操作（同一個操作會讓每幀都錯）；連續第 2 次再關掉所有面板，保住 cue 列表和 GO
+-- recovery after a drawing error: drop the current interaction (it would fail again every frame);
+-- on the 2nd error in a row also close every panel so the cue list and GO survive
+function FUNC.ui_recover(streak)
+  env_drag.pts = nil  -- env_draw 下一幀會整組清掉 -- env_draw clears the whole state next frame
+  wf_handle.dragging = nil; wf_drag.active = false; wf_sel.dragging = false
+  ie.active = false; popup.reset_mode = false; popup.reset_drag = nil
+  for _, c in ipairs(cues) do c._midi_drag = nil; c._midi_trim_drag = nil; c._midi_ch_drag = nil end
+  if streak >= 2 then
+    for _, k in ipairs({"edit","settings","save","load","shortcuts","trim","fade_edit","alerts","save_overwrite",
+      "output_maps","_reset_confirm","midi_sv","sel_paste"}) do popup[k] = false end
+  end
+end
 local _last_sel_id, _last_any_popup
 local _POPUP_KEYS = {"settings","save","load","shortcuts","trim","fade_edit",
   "alerts","save_overwrite","output_maps","_reset_confirm"}
@@ -56,16 +69,10 @@ function FUNC.cleanup()
   for ci, c in ipairs(cues) do
     if c.type == "PLAY" and c.play_t0 > 0 and not paused_cues[c.id] then  -- 暫停中不算時間 -- time doesn't count while paused
       local dur = c.eff_dur > 0 and c.eff_dur or c.total_dur
-      -- 絕對 playhead vs 當前 trim_end：trim 即時改動也能正確觸發 loop/done
-      -- absolute playhead vs current trim_end so live trim edits trigger loop/done correctly
-      local cr_chk = (c.rate and c.rate > 0) and c.rate or 1.0
-      local play_ts_chk = c.play_offset or 0
-      local ph_chk = play_ts_chk + (now - c.play_t0) * cr_chk
-      local te_chk = (c.trim_end and c.trim_end > 0) and c.trim_end or (c.total_dur or 0)
-      if c._play_te then te_chk = math.min(te_chk, c._play_te) end
-      if dur > 0 and (ph_chk >= te_chk and te_chk > 0) then
-        -- 理想結束時間：後續的連鎖/loop 從這裡起算，不累積每幀延遲 -- ideal end time: what follows is timed from here
-        local t_end = c.play_t0 + (te_chk - play_ts_chk) / cr_chk
+      -- 理想結束時間：看當前 trim_end，即時改 trim 也能正確觸發；後續的連鎖/loop 從這裡起算，不累積每幀延遲
+      -- ideal end time from the current trim_end, so live trim edits work; what follows is timed from here
+      local t_end, te_chk = FUNC.play_end(c)
+      if dur > 0 and now >= t_end and te_chk > 0 then
         if c.state == STATE.RUNNING and soft_kill[c.id] then
           -- Kill/Panic 淡出期間自己播完：當成被停掉，不觸發連鎖 -- ended by itself while being faded out by Kill/Panic: treat as killed, no chaining
           FUNC.cancel_fades_cue(c); FUNC.kill_cue(c); soft_kill[c.id] = nil
@@ -90,7 +97,7 @@ function FUNC.cleanup()
           else
             c.state = STATE.DONE; FUNC.check_post(ci)
           end
-        end) end
+        end, {off=c._aoff, e=c._ae}) end
         -- Auto-stop previews after a grace period (not for looping cues)
         if (not c.loop or c.loop_done) and c.state == STATE.DONE and (now - c.play_t0) >= dur + 0.2 then FUNC.kill_cue(c) end
       end
@@ -263,9 +270,10 @@ end
 -- 引擎每幀工作（不含繪圖）：main_loop 與 tests/ 共用同一份 -- one engine frame (no drawing); shared by main_loop and tests/
 function FUNC.engine_tick()
   FUNC.rebuild_id_map() -- 每幀重建 id→index 快查表
+  FUNC.pv_free_old(); FUNC.ahead_measure()
   FUNC.process_timers(); FUNC.process_fades(); FUNC.cleanup(); FUNC.apply_master()
-  FUNC.env_apply_all()  -- 每幀套用 volume envelope 到軌道推桿
-  FUNC.pan_env_apply_all()  -- 每幀套用 pan envelope 到D_PAN
+  FUNC.env_apply_all()  -- 每幀套用 volume / pan envelope 到軌道
   FUNC.fx_env_apply_all()  -- 每幀套用 FX parameter envelope
+  FUNC.ahead_refresh()  -- 接下來 0.3 秒內要開始的聲音，先起播並對準 -- start and align what begins within the next 0.3 s
   FUNC.fx_env_poll_pending()  -- 每幀檢查 FX env pending 狀態是否有 new touch
 end

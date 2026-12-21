@@ -477,6 +477,7 @@ function FUNC.env_save_track(c, skip_lock, holder)
   _trk_state[guid].holders[holder or c.id] = true
 end
 
+function FUNC.trk_held(c) return _trk_state[c.track_guid or ""] ~= nil end  -- 這條軌道現在有人在用嗎 -- is the track in use right now
 -- 播放結束：最後一個cue停止時還原軌道+envelope+routing -- restore track when last cue stops
 function FUNC.env_restore_track(c, holder)
   local guid = c.track_guid or ""
@@ -627,7 +628,8 @@ function FUNC.env_interp(points, t)
       -- 用bezier曲線（curve=0時等同linear）-- apply bezier curve per segment
       local cv = p0.curve or 0
       if cv ~= 0 then frac = FUNC.crv(frac, "bezier", cv) end
-      return p0.v + (p1.v - p0.v) * frac
+      local v = p0.v + (p1.v - p0.v) * frac
+      return v == v and v or p0.v  -- 壞資料算出 NaN 時退回前一點 -- NaN from bad data falls back to the previous point
     end
   end
   return 0
@@ -636,40 +638,26 @@ end
 ---------------------------------------------------------------------
 -- PER-FRAME APPLY -- 每幀套用 envelope 到軌道推桿
 ---------------------------------------------------------------------
+-- 把 cue 在位置 t 的 volume / pan 值套到軌道 -- put the cue's volume / pan at position t onto its track
+function FUNC.env_apply_at(c, t)
+  local tr = FUNC.get_tr(c.track_idx); if not tr then return end
+  if c.env_enabled and c.env_points and #c.env_points > 0 then  -- envelope dB → track D_VOL（疊加在 preview volume 之上）-- on top of the preview volume
+    reaper.SetMediaTrackInfo_Value(tr, "D_VOL", FUNC.db2lin(FUNC.clamp(FUNC.env_interp(c.env_points, t), ENV_MIN_DB, ENV_MAX_DB)))
+  end
+  if c.pan_env_enabled and c.pan_env_points and #c.pan_env_points > 0 then
+    reaper.SetMediaTrackInfo_Value(tr, "D_PAN", FUNC.clamp(FUNC.env_interp(c.pan_env_points, t), PAN_ENV_MIN, PAN_ENV_MAX))
+  end
+end
+-- 播放中的 cue 現在播到哪（cue 時間軸）-- where a playing cue is now, on its own timeline
+local function env_pos(c, now)
+  -- C12: 用實時 playcursor，不被 trim 拖曳影響 -- real-time playcursor; ignores trim_start changes during drag
+  return (c.play_offset or c.trim_start or 0) + (now - c.play_t0) * ((c.rate and c.rate > 0) and c.rate or 1.0)
+end
 function FUNC.env_apply_all()
   local now = reaper.time_precise()
   for _, c in ipairs(cues) do
-    if c.type == "PLAY" and c.env_enabled and c.env_points and #c.env_points > 0
-        and c.state == STATE.RUNNING and c.play_t0 > 0 then
-      -- C12: 用實時 playcursor (play_offset + elapsed*rate)，不被 trim 拖曳影響
-      -- C12: real-time playcursor; ignores trim_start changes during drag
-      local cr = (c.rate and c.rate > 0) and c.rate or 1.0
-      local ph_t = (c.play_offset or c.trim_start or 0) + (now - c.play_t0) * cr
-      local env_db = FUNC.env_interp(c.env_points, ph_t)
-      local tr = FUNC.get_tr(c.track_idx)
-      if tr then
-        -- envelope dB → track D_VOL (疊加在 preview volume 之上) -- envelope控制軌道推桿
-        reaper.SetMediaTrackInfo_Value(tr, "D_VOL", FUNC.db2lin(env_db))
-      end
-    end
-  end
-end
-
--- Pan envelope每幀套用到D_PAN -- per-frame apply pan envelope
-function FUNC.pan_env_apply_all()
-  local now = reaper.time_precise()
-  for _, c in ipairs(cues) do
-    if c.type == "PLAY" and c.pan_env_enabled and c.pan_env_points and #c.pan_env_points > 0
-        and c.state == STATE.RUNNING and c.play_t0 > 0 then
-      -- C12: 用實時 playcursor -- real-time playcursor
-      local cr = (c.rate and c.rate > 0) and c.rate or 1.0
-      local ph_t = (c.play_offset or c.trim_start or 0) + (now - c.play_t0) * cr
-      local pan_val = FUNC.env_interp(c.pan_env_points, ph_t)  -- -1~1
-      pan_val = FUNC.clamp(pan_val, PAN_ENV_MIN, PAN_ENV_MAX)
-      local tr = FUNC.get_tr(c.track_idx)
-      if tr then
-        reaper.SetMediaTrackInfo_Value(tr, "D_PAN", pan_val)  -- pan envelope直接控制D_PAN
-      end
+    if c.type == "PLAY" and c.state == STATE.RUNNING and c.play_t0 > 0 and (c.env_enabled or c.pan_env_enabled) then
+      FUNC.env_apply_at(c, env_pos(c, now))
     end
   end
 end
@@ -817,19 +805,20 @@ function FUNC.env_draw(c, dl, wf_info, mode, fe)
     -- FX point值是真實值（TrackFX_GetParam），v_min/v_max用GetParamEx取得
     -- FX point values are real (from TrackFX_GetParam), get range from GetParamEx
     local fx_minv, fx_maxv, fx_midv = 0, 1, 0.5
+    local has_range = false  -- 找不到 plugin 或範圍無效：只畫不給編輯，免得存進錯的值 -- no plugin / invalid range: draw only, edits would store wrong values
     local fx_tr = FUNC.get_tr(c.track_idx)
     if fx_tr then
       local fx_fi = FUNC.fx_guid_to_idx(fx_tr, fe.fx_guid)
       if fx_fi then
         local _, mn, mx, md = reaper.TrackFX_GetParamEx(fx_tr, fx_fi, fe.param_idx)
-        if mn and mx and mn < mx then fx_minv, fx_maxv, fx_midv = mn, mx, md or (mn+mx)/2 end
+        if mn and mx and mn < mx then fx_minv, fx_maxv, fx_midv = mn, mx, md or (mn+mx)/2; has_range = true end
       end
     end
     v_min, v_max = fx_minv, fx_maxv
     pts = fe.points
     env_color = fe.color or 0xFFAA33FF
     ref_lines = {fx_midv}  -- midpoint from FX
-    is_active = (env_edit_mode == "fx" and fx_env_edit_idx and c.fx_envs and c.fx_envs[fx_env_edit_idx] == fe)
+    is_active = (has_range and env_edit_mode == "fx" and fx_env_edit_idx and c.fx_envs and c.fx_envs[fx_env_edit_idx] == fe)
     add_point_fn = function(t, v)
       fe.points[#fe.points + 1] = {t = t, v = v, curve = 0}
       FUNC.env_sort(fe.points)
@@ -985,21 +974,19 @@ function FUNC.env_draw(c, dl, wf_info, mode, fe)
   end
 
   -- 繪製一段曲線（支援bezier曲率）-- draw one segment with optional bezier curve
-  local function draw_seg(sx1, sy1, sx2, sy2, cv, col, lw)
-    if cv == 0 then
-      ImGui.DrawList_AddLine(dl, sx1, sy1, sx2, sy2, col, lw)
-    else
-      -- 用多段直線模擬bezier曲線 -- approximate bezier with line segments
-      local segs = 20
-      local px, py = sx1, sy1
-      for si = 1, segs do
-        local f = si / segs
-        local cf = FUNC.crv(f, "bezier", cv)
-        local nx = sx1 + (sx2 - sx1) * f
-        local ny = sy1 + (sy2 - sy1) * cf
-        ImGui.DrawList_AddLine(dl, px, py, nx, ny, col, lw)
-        px, py = nx, ny
-      end
+  -- f0–f1 = 只畫這段比例（播放頭把線段切兩半時，兩半仍在同一條曲線上）-- draw only this fraction, so a segment split at the playhead stays one curve
+  local function draw_seg(sx1, sy1, sx2, sy2, cv, col, lw, f0, f1)
+    f0, f1 = f0 or 0, f1 or 1
+    local function pt(f)
+      local cf = cv ~= 0 and FUNC.crv(f, "bezier", cv) or f
+      return sx1 + (sx2 - sx1) * f, sy1 + (sy2 - sy1) * cf
+    end
+    local segs = cv == 0 and 1 or 20
+    local px, py = pt(f0)
+    for si = 1, segs do
+      local nx, ny = pt(f0 + (f1 - f0) * si / segs)
+      ImGui.DrawList_AddLine(dl, px, py, nx, ny, col, lw)
+      px, py = nx, ny
     end
   end
 
@@ -1014,12 +1001,8 @@ function FUNC.env_draw(c, dl, wf_info, mode, fe)
     -- 播放頭在線段中間→拆成兩段 -- split segment at playhead
     if env_ph_t and pts[i].t < env_ph_t and pts[i + 1].t > env_ph_t then
       local frac = (env_ph_t - pts[i].t) / (pts[i + 1].t - pts[i].t)
-      local cf = cv ~= 0 and FUNC.crv(frac, "bezier", cv) or frac
-      local mid_x = x1 + (x2 - x1) * frac
-      local mid_y = y1 + (y2 - y1) * cf
-      draw_seg(x1, y1, mid_x, mid_y, cv, env_played, lw)
-      local col2 = (hov_seg == i) and env_col_hov or env_col
-      draw_seg(mid_x, mid_y, x2, y2, cv, col2, lw)
+      draw_seg(x1, y1, x2, y2, cv, env_played, lw, 0, frac)
+      draw_seg(x1, y1, x2, y2, cv, (hov_seg == i) and env_col_hov or env_col, lw, frac, 1)
     else
       local col = seg_col(pts[i].t, pts[i + 1].t, hov_seg == i)
       draw_seg(x1, y1, x2, y2, cv, col, lw)
@@ -1091,6 +1074,19 @@ function FUNC.env_draw(c, dl, wf_info, mode, fe)
 
   -- 非活躍envelope不處理互動，只畫圖 -- inactive envelope: draw only, no interaction
   if not is_active then return end
+
+  -- 操作狀態只屬於開始它的那條 envelope：換了 envelope／cue（播放中跳 cue、切換、Undo）就放掉，
+  -- 不然舊的索引會套到別條的點上（報錯進安全模式、dB 值寫進 plugin 參數）
+  -- drag/edit state belongs to the envelope it started on: when the envelope or cue changes, drop it,
+  -- otherwise stale indices land on another envelope's points (errors, dB values written into FX params)
+  if env_drag.pts ~= pts then
+    env_drag.pts = pts
+    env_drag.active, env_drag.pt_idx, env_drag.drag_origins = false, nil, nil
+    env_drag.seg_drag, env_drag.seg_pending, env_drag.pending = false, false, false
+    env_drag.marquee, env_drag.curve_drag, env_drag.lock = false, false, nil
+    env_drag.edit_idx, env_drag.edit_focus = nil, nil
+    env_drag.sel = {}
+  end
 
   -- === ENVELOPE 滑鼠互動 === -- envelope mouse interaction
   local in_env = mx >= cx and mx <= cx + cw and my >= wy and my <= wy + wh
@@ -1191,7 +1187,7 @@ function FUNC.env_draw(c, dl, wf_info, mode, fe)
     else
       -- 放開：如果曲率接近0就歸零 -- snap to 0 if close
       local si = env_drag.curve_seg
-      if pts[si] and math.abs(pts[si].curve) < 0.05 then
+      if pts[si] and math.abs(pts[si].curve or 0) < 0.05 then  -- 預設的點沒有 curve 欄位 -- default points carry no curve
         pts[si].curve = 0
       end
       env_drag.curve_drag = false
@@ -1891,28 +1887,30 @@ function FUNC.fx_env_restore_track_params(tr, st)
   st.fx_params = nil
 end
 
+-- 把 cue 在位置 t 的 plugin 參數送出去 -- send the cue's plug-in values at position t
+function FUNC.fx_env_apply_at(c, t)
+  local tr = c.fx_envs and #c.fx_envs > 0 and FUNC.get_tr(c.track_idx)
+  if not tr then return end
+  for _, fe in ipairs(c.fx_envs) do
+    if fe.enabled and fe.points and #fe.points > 0 and not fe._missing then
+      local fi = FUNC.fx_guid_to_idx(tr, fe.fx_guid)
+      if fi then
+        -- 送進 plugin 前的最後一關：夾在它自己的範圍內；數值沒變就不送 -- last gate before the plugin: clamp to its own range, skip unchanged values
+        local v = FUNC.env_interp(fe.points, t)
+        local cur, mn, mx = reaper.TrackFX_GetParam(tr, fi, fe.param_idx)
+        if mn and mx and mn < mx then
+          v = FUNC.clamp(v, mn, mx)
+          if not cur or math.abs(v - cur) > (mx - mn) * 1e-7 then reaper.TrackFX_SetParam(tr, fi, fe.param_idx, v) end
+        end
+      end
+    end
+  end
+end
 -- 每幀套用 -- per-frame apply
 function FUNC.fx_env_apply_all()
   local now = reaper.time_precise()
   for _, c in ipairs(cues) do
-    if c.type == "PLAY" and c.fx_envs and #c.fx_envs > 0
-        and c.state == STATE.RUNNING and c.play_t0 > 0 then
-      local tr = FUNC.get_tr(c.track_idx)
-      if tr then
-        -- C12: 用實時 playcursor (play_offset + elapsed*rate)，不被 trim 拖曳影響
-        local cr = (c.rate and c.rate > 0) and c.rate or 1.0
-        local t_abs = (c.play_offset or c.trim_start or 0) + (now - c.play_t0) * cr
-        for _, fe in ipairs(c.fx_envs) do
-          if fe.enabled and fe.points and #fe.points > 0 and not fe._missing then
-            local fi = FUNC.fx_guid_to_idx(tr, fe.fx_guid)
-            if fi then
-              local v = FUNC.env_interp(fe.points, t_abs)
-              reaper.TrackFX_SetParam(tr, fi, fe.param_idx, v)
-            end
-          end
-        end
-      end
-    end
+    if c.type == "PLAY" and c.state == STATE.RUNNING and c.play_t0 > 0 then FUNC.fx_env_apply_at(c, env_pos(c, now)) end
   end
 end
 

@@ -95,14 +95,15 @@ function FUNC.draw_edit_section_basic(ectx, cw_s, ch_s)
 
         -- Name（輸入框不active時跑馬燈顯示過長名字）-- marquee when not editing
         if multi then begin_disabled() end
-        draw_lbl("Name"); ImGui.SameLine(ctx, x1); ImGui.SetNextItemWidth(ctx, -rpad)
-        local nch, nnv = ImGui.InputText(ctx, "##ename", c.name)
+        draw_lbl("Name"); ImGui.SameLine(ctx, x1)
+        local ename_id = c.id
+        local ename_active = FUNC.text_field("##ename", c.name, -rpad, function(text)
+          local _, nc = FUNC.find_id(ename_id); if nc then nc.name = text; FUNC.save_cues() end
+        end)
         -- 用InputText實際rect來定位跑馬燈覆蓋層 -- use actual InputText rect for overlay positioning
         local ename_rx1, ename_ry1 = ImGui.GetItemRectMin(ctx)
         local ename_rx2, ename_ry2 = ImGui.GetItemRectMax(ctx)
-        local ename_active = ImGui.IsItemActive(ctx)
         if ename_active then popup.edit_text_active = true end
-        if nch and not multi then c.name = nnv end
         -- 非編輯中+名字過長：用跑馬燈覆蓋InputText -- overlay marquee when not editing & name overflows
         if not ename_active and c.name ~= "" then
           local ep_nm_dl = ImGui.GetWindowDrawList(ctx)
@@ -170,6 +171,7 @@ function FUNC.draw_edit_section_basic(ectx, cw_s, ch_s)
                 local raw = sc[sec_field] * (sc[bpm_val_field] or 120) / 60
                 local cnt = math.max(sec_min > 0 and 1 or 0, math.floor(raw / nv.val + 0.5))
                 sc[bpm_beats_field] = cnt * nv.val
+                sc[sec_field] = sc[bpm_beats_field] * 60 / (sc[bpm_val_field] or 120)  -- 拍數取整了，秒數要跟著，不然會落拍 -- the count was rounded: keep the seconds on the beat
               end
               sc[mode_field] = new_mode
             end; FUNC.save_cues()
@@ -774,11 +776,18 @@ function FUNC.draw_edit_section_basic(ectx, cw_s, ch_s)
         -- [Rename] open popup to edit base name
         ImGui.SameLine(ctx, nil, btn_gap)
         local rn_disabled = (cur_take == nil)
+        local rn_q = tostring(c.cue_number or "?")
+        local function rn_save(base)
+          if not reaper.ValidatePtr2(0, cur_take, "MediaItem_Take*") then return end
+          reaper.GetSetMediaItemTakeInfo_String(cur_take, "P_NAME", string.format("Q %s - ", rn_q) .. base, true)
+          if cur_item then reaper.UpdateItemInProject(cur_item) end
+        end
         if rn_disabled then ImGui.PushStyleVar(ctx, ImGui.StyleVar_Alpha(), 0.4) end
         if ImGui.Button(ctx, "Re##midi_rn", rn_w, 0) and not rn_disabled then
           local _, cur_nm = reaper.GetSetMediaItemTakeInfo_String(cur_take, "P_NAME", "", false)
           c._rn_buf = FUNC.midi_strip_q_prefix(cur_nm or "")
-          ImGui.OpenPopup(ctx, "##midi_rn_popup"..c.id)
+          local rx1, ry1 = ImGui.GetItemRectMin(ctx); local _, ry2 = ImGui.GetItemRectMax(ctx)
+          if not FUNC.text_open(c._rn_buf, rx1, ry1, rx1 + FUNC.sz(220), ry2, rn_save, {line = true}) then ImGui.OpenPopup(ctx, "##midi_rn_popup"..c.id) end
         end
         if rn_disabled then ImGui.PopStyleVar(ctx, 1) end
         if ImGui.IsItemHovered(ctx) and not rn_disabled then ImGui.SetTooltip(ctx, "Rename item (base name only; Q-prefix auto-managed)") end
@@ -788,10 +797,7 @@ function FUNC.draw_edit_section_basic(ectx, cw_s, ch_s)
           if rn_ch then c._rn_buf = rn_nv end
           local enter = ImGui.IsItemDeactivatedAfterEdit(ctx) or rn_ch
           if enter and cur_take then
-            local base = c._rn_buf or ""
-            local pref = string.format("Q %s - ", tostring(c.cue_number or "?"))
-            reaper.GetSetMediaItemTakeInfo_String(cur_take, "P_NAME", pref .. base, true)
-            if cur_item then reaper.UpdateItemInProject(cur_item) end
+            rn_save(c._rn_buf or "")
             ImGui.CloseCurrentPopup(ctx)
           end
           ImGui.EndPopup(ctx)

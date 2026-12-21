@@ -65,6 +65,7 @@ BUNDLES = {
     "Realive": "Realive/Lyx_Realive.lua",  # temporary: laptop testing via ReaPack sync
     "Lyx FX Router": "Lyx FX Router/Lyx_FX Router.lua",
     "Lyx Tuner": "Lyx Tuner/Lyx_Tuner.lua",
+    "Project Slimmer": "Project Slimmer/Lyx_Project slimmer.lua",
     "Theme Layout Modifier": "Theme Layout Modifier/Lyx_Theme Layout Modifier.lua",
     "neutronic_Quick Adder (Lyx mod)": "neutronic_Quick Adder (Lyx mod)/neutronic_Quick Adder 2.lua",
 }
