@@ -1,0 +1,144 @@
+-- Self-check for slimmer_core.lua. Run:  lua test/core_test.lua   (needs ffmpeg; builds a fixture in $TMPDIR)
+local here = (arg and arg[0] or "test/core_test.lua"):match("^(.*)/test/[^/]*$") or "."
+package.path = here .. "/?.lua;" .. package.path
+local C = require("slimmer_core")
+
+local function sh(cmd) assert(os.execute(cmd), cmd) end
+local R = io.popen("/usr/bin/mktemp -d"):read("l")
+local function w(path, s) sh("/bin/mkdir -p '" .. path:match("^(.*)/[^/]*$") .. "'"); local f = assert(io.open(path, "wb")); f:write(s); f:close() end
+local function wav(path, fmt, ch)
+    sh("/bin/mkdir -p '" .. path:match("^(.*)/[^/]*$") .. "'")
+    sh(string.format("ffmpeg -v error -y -f lavfi -i 'sine=f=330:d=1:sample_rate=48000' -ac %d -c:a %s '%s'", ch or 2, fmt, path))
+end
+local function rpp(refs, rp)
+    local t = { '<REAPER_PROJECT 0.1 "7.0" 1\r\n  RECORD_PATH "' .. (rp or "Media/") .. '" ""\r\n  <TRACK\r\n' }
+    for _, r in ipairs(refs) do
+        t[#t + 1] = '    <ITEM\r\n      NAME "x"\r\n      <SOURCE ' .. (r[1] or "WAVE") .. '\r\n        FILE "' .. r[2] .. '"\r\n      >\r\n    >\r\n'
+    end
+    t[#t + 1] = "  >\r\n>\r\n"
+    return table.concat(t)
+end
+
+-- fixture ------------------------------------------------------------------
+wav(R .. "/songA/songA_v1/Media/a.wav", "pcm_s24le")
+wav(R .. "/songA/songA_v1/Media/f32.wav", "pcm_f32le")
+wav(R .. "/songA/songA_v1/Media/unused.wav", "pcm_s16le")
+w(R .. "/songA/songA_v1/Media/a.wav.reapeaks", "peaks")
+sh("/usr/bin/truncate -s 600m '" .. R .. "/songA/songA_v1/Media/clip.mp4'")
+w(R .. "/songA/songA_v1/songA_v1.RPP", rpp({ { "WAVE", "Media/a.wav" }, { "WAVE", "Media/f32.wav" } }))
+wav(R .. "/songA/songA_v2/Media/c.wav", "pcm_s16le")
+w(R .. "/songA/songA_v2/songA_v2.RPP", rpp({ { "WAVE", "../songA_v1/Media/a.wav" }, { "WAVE", "Media/c.wav" },
+    { "WAVE", "/Users/old/Desktop/songA/songA_v1/Media/f32.wav" }, { "MP3", "Media/none.mp3" } }))
+w(R .. "/songA/songA_v2/songA_v2.RPP-undo", "undo")
+wav(R .. "/songB/Media/b.wav", "pcm_s16le")
+wav(R .. "/songB/Media/unused2.wav", "pcm_s16le")
+w(R .. "/songB/songB.rpp", rpp({ { "WAVE", "Media/b.wav" }, { "WAVE", "Media/ghost.wav" } }))
+wav(R .. "/冷歌/Media/z.wav", "pcm_s16le")
+w(R .. "/冷歌/冷歌.rpp", rpp({ { "WAVE", "Media/z.wav" } }))
+
+local function scan()
+    local s = C.new_scan(R, { locks = { "冷" } })
+    local n = 0
+    while not C.step(s, 0.01) do n = n + 1; assert(n < 10000) end
+    assert(not s.err, s.err)
+    return s
+end
+local function env(s, part) for _, e in ipairs(s.envs) do if e.name:find(part, 1, true) then return e end end end
+local function items(e) local t = {} for _, it in ipairs(e.items) do t[it.rel:match("[^/]*$")] = it end return t end
+
+-- scan ---------------------------------------------------------------------
+local s = scan()
+local A, B, Z = env(s, "songA"), env(s, "songB"), env(s, "冷歌")
+assert(A and B and Z, "envs")
+local ia = items(A)
+assert(ia["a.wav"].kind == "wav" and ia["a.wav"].refs == 2, "a.wav shared by v1+v2")
+assert(ia["f32.wav"].kind == "wav" and ia["f32.wav"].refs == 2, "f32.wav found by name from the old absolute path")
+assert(ia["c.wav"].kind == "wav")
+assert(ia["unused.wav"].kind == "unused", "unused.wav")
+assert(not ia["unused.wav"].checked, "env has a missing ref -> unused not pre-checked")
+assert(ia["clip.mp4"].kind == "video" and ia["clip.mp4"].checked)
+assert(ia["songA_v2.RPP-undo"].kind == "undo" and not ia["songA_v2.RPP-undo"].checked)
+assert(#A.concerns.cross >= 1 and #A.concerns.byname == 1 and #A.concerns.shared >= 1, "concerns songA")
+assert(#A.concerns.missing == 1, "none.mp3 missing")
+assert(#B.concerns.missing == 1 and not items(B)["unused2.wav"].checked, "songB ghost")
+assert(Z.locked and items(Z)["z.wav"].checked == false, "locked env")
+print("scan ok")
+
+-- convert ------------------------------------------------------------------
+local jobs = {}
+for _, it in ipairs(A.items) do
+    if it.kind == "wav" then jobs[#jobs + 1] = { src = it.path, base = it.path:gsub("%.[^.]*$", "") } end
+end
+assert(#jobs == 3)
+local h = assert(C.start_convert(jobs))
+local res, t0 = {}, os.time()
+repeat
+    for _, r in ipairs(C.poll_convert(h)) do res[#res + 1] = r end
+    if not h.finished then os.execute("sleep 0.2") end
+until h.finished and #res >= 3 or os.time() - t0 > 90
+for _, r in ipairs(C.poll_convert(h)) do res[#res + 1] = r end
+assert(#res == 3, "3 results, got " .. #res)
+local map, byext = {}, {}
+for _, r in ipairs(res) do
+    assert(r.ok, tostring(r.why))
+    assert(r.dsize < r.ssize)
+    byext[r.src:match("[^/]*$")] = r.dst:match("%.(%w+)$")
+    map[r.src:lower()] = { new = r.dst, tag = r.dst:match("%.flac$") and "FLAC" or "WAVPACK" }
+end
+assert(byext["a.wav"] == "flac" and byext["c.wav"] == "flac" and byext["f32.wav"] == "wv", "format choice")
+C.cleanup_convert(h)
+print("convert ok")
+
+-- rewrite ------------------------------------------------------------------
+local key = {}
+for k, v in pairs(map) do key[k] = v end
+for _, r in ipairs(s.rpps) do
+    if r.envobj == A then assert(C.rewrite_rpp(s, r, key)) end
+end
+local function read(p) local f = io.open(p, "rb"); local t = f:read("a"); f:close(); return t end
+local v1 = read(R .. "/songA/songA_v1/songA_v1.RPP")
+local v2 = read(R .. "/songA/songA_v2/songA_v2.RPP")
+assert(v1:find('<SOURCE FLAC\r\n        FILE "Media/a.flac"\r\n', 1, true), "v1 flac")
+assert(v1:find('<SOURCE WAVPACK\r\n        FILE "Media/f32.wv"\r\n', 1, true), "v1 wavpack")
+assert(v2:find('FILE "../songA_v1/Media/a.flac"', 1, true), "v2 relative to v1")
+assert(v2:find('FILE "Media/c.flac"', 1, true))
+assert(v2:find('FILE "../songA_v1/Media/f32.wv"', 1, true), "old absolute path becomes a working relative path")
+assert(v2:find('<SOURCE MP3\r\n        FILE "Media/none.mp3"', 1, true), "untouched ref stays")
+assert(not v2:find("\n", 1, true) or select(2, v2:gsub("\r\n", "")) == select(2, v2:gsub("\n", "")), "CRLF kept")
+assert(C.fexists(R .. "/songA/songA_v1/songA_v1.RPP.slimbak.gz"))
+print("rewrite ok")
+
+local s2 = scan()
+local A2 = env(s2, "songA")
+local i2 = items(A2)
+assert(i2["a.wav"].kind == "unused" and #A2.concerns.cross >= 1)
+for _, e in ipairs(s2.envs) do
+    if e == A2 then for _, m in ipairs(e.concerns.missing) do assert(m.ref:find("none.mp3", 1, true)) end end
+end
+print("rescan ok")
+
+-- trash (mv fallback only; Finder is not touched in tests) ------------------
+local victim = R .. "/songB/Media/unused2.wav"
+local left = C.trash({ victim }, nil, { mv_only = true })
+assert(#left == 0 and not C.fexists(victim))
+print("trash ok")
+
+-- selection helpers --------------------------------------------------------
+local its = {}
+for i = 1, 6 do its[i] = { checked = (i == 2) } end
+assert(C.range_select(its, its[2], its[5], true))
+assert(its[2].checked and its[3].checked and its[5].checked and not its[1].checked and not its[6].checked)
+assert(C.range_select(its, its[5], its[3], false), "reversed range")
+assert(its[2].checked and not its[3].checked and not its[5].checked)
+assert(not C.range_select(its, its[1], {}, true), "unknown box")
+C.select_only(its, its[4])
+assert(its[4].checked and not its[2].checked and not its[6].checked)
+local seen = {}
+local tick = { { n = 1 }, { n = 2 }, { n = 3 }, { n = 4 } }
+assert(C.range_select(tick, tick[3], tick[1], "on", function(k, v) seen[#seen + 1] = k.n .. v end))
+assert(table.concat(seen, ",") == "1on,2on,3on", "custom setter")
+print("selection ok")
+
+os.execute("/bin/rm -rf '" .. R .. "'")
+os.execute("/bin/rm -f \"$HOME\"/.Trash/unused2.wav_*")
+print("ALL OK")

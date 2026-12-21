@@ -243,7 +243,6 @@
 
     reaper.Undo_BeginBlock() 
     main()
-
     reaper.Undo_EndBlock("Play/Stop",-1)
 
 

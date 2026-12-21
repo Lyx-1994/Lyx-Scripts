@@ -5737,6 +5737,16 @@ reaper.RefreshToolbar2(sec, cmd)
 
 
 function Exit()
+    -- Lyx: release the mouse intercepts FIRST. Any error in the cleanup below
+    -- used to abort Exit before this point and leave the transport blocked
+    -- until REAPER restarted. Release unconditionally, whatever the flag says.
+    if window_hwnd and reaper.ValidatePtr(window_hwnd, 'HWND*') then
+        for _, intercept in ipairs(intercepts) do
+            pcall(Release, window_hwnd, intercept.message)
+        end
+        pcall(Release, window_hwnd, 'WM_MOUSEWHEEL')
+        is_intercept = false
+    end
     CloseSettings()
     -- the companion toggle action checks this to know we are here
     reaper.SetExtState(extname, 'alive', '', false)
