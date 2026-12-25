@@ -130,6 +130,12 @@
         <source main="midi_editor">https://github.com/Lyx-1994/Lyx-Scripts/raw/14642d59f5681f176b246f45ccf4c43a54c9819d/MIDI%20Editor/Lyx_Select%20next%20note.lua</source>
       </version>
     </reapack>
+    <reapack name="Lyx_Select note and all later notes and CCs.lua" type="script" desc="Lyx_Select note and all later notes and CCs">
+      <version name="2026.12.25.1917" author="Lyx" time="2026-12-25T19:17:32Z">
+        <changelog><![CDATA[[New] Select the chosen note and every later note and CC, on all channels and in all takes of the MIDI editor, fast enough for MPE recordings]]></changelog>
+        <source main="midi_editor">https://github.com/Lyx-1994/Lyx-Scripts/raw/2dfabda6fe0e500d84aa9eb23a5afbd616219b56/MIDI%20Editor/Lyx_Select%20note%20and%20all%20later%20notes%20and%20CCs.lua</source>
+      </version>
+    </reapack>
     <reapack name="Lyx_Select previous note.lua" type="script" desc="Lyx_Select previous note">
       <version name="2026.10.19.1915" author="Lyx" time="2026-10-19T19:15:38Z">
         <source main="midi_editor">https://github.com/Lyx-1994/Lyx-Scripts/raw/14642d59f5681f176b246f45ccf4c43a54c9819d/MIDI%20Editor/Lyx_Select%20previous%20note.lua</source>
