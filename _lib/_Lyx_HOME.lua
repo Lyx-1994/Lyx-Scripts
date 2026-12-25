@@ -1,4 +1,7 @@
 --[[
+@changelog
+  [Fix] Repository address updated
+
     local script_path = debug.getinfo(1).source:match("@?(.*[/\\])") or "./"
     --script_path=script_path:gsub("[/\\]MIDI Editor[/\\]$","/")
     package.path = package.path..";"..script_path.."?.lua"
