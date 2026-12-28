@@ -29,6 +29,9 @@ Quantize with a tolerance window. Notes already close enough to the grid keep th
 ### MIDI Note Compressor and Expander
 Compress or expand note velocities around a threshold, like a compressor for MIDI. Drag the transfer curve with the mouse, add Humanize, and compare settings with A–D slots and Bypass. Works across several items or on selected notes only.
 
+### Lyx MPElodyne
+Edit MPE performances (Osmose, Seaboard, LinnStrument and others) the way Melodyne edits audio: each note is a ribbon with its own pitch, pressure and timbre. Based on MPElodyne by ＦＥＲＲＯ. See its [README](Lyx%20MPElodyne/README.md).
+
 ### Theme Layout Modifier
 A visual editor for third-party theme layouts (`rtconfig.txt` / WALTER). Pick a theme, see its layouts drawn with its own images, then move, resize, hide or link elements. Nothing touches REAPER until you press Apply and Refresh.
 
@@ -63,12 +66,15 @@ These scripts are free. Bug reports and ideas are welcome in [Issues](https://gi
 
 Released under the [GNU GPL v3](LICENSE). You can use, change and share these scripts, including commercially. If you distribute a modified version, it has to stay GPL v3 with its source available.
 
+**Lyx MPElodyne is the exception.** The script it is based on came without a licence, so it is free to use, but it is not covered by the GPL and must not be sold.
+
 Some scripts are built on the work of others. Thanks to:
 
 | Script | Based on | Author |
 |---|---|---|
 | Buss Driver (Lyx mod) | [MB_Buss Driver](https://github.com/MonkeyBars3k/ReaScripts) (GPL v3) | MonkeyBars |
 | Quick Adder 2 (Lyx mod) | Quick Adder 2 (GPL v3) | Neutronic |
+| Lyx MPElodyne | [MPElodyne v0.6](https://forum.cockos.com/showthread.php?p=2947323) (no licence stated) | ＦＥＲＲＯ |
 | Tap Tempo | [Tap Tempo](https://github.com/X-Raym/REAPER-ReaScripts) (GPL v3) | X-Raym |
 | MIDI Note Compressor and Expander | Refactor of an earlier script | amagalma |
 

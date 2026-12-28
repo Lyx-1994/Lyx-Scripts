@@ -64,6 +64,7 @@ BUNDLES = {
     "Buss Driver": "Buss Driver/MB_Buss Driver(LYX mod) - Routing Utility GUI Manager Tool - Batch add or remove sends or receives on selected tracks.lua",
     "Realive": "Realive/Lyx_Realive.lua",  # temporary: laptop testing via ReaPack sync
     "Lyx FX Router": "Lyx FX Router/Lyx_FX Router.lua",
+    "Lyx MPElodyne": "Lyx MPElodyne/Lyx_MPElodyne.lua",
     "Lyx Tuner": "Lyx Tuner/Lyx_Tuner.lua",
     "Project Slimmer": "Project Slimmer/Lyx_Project slimmer.lua",
     "Theme Layout Modifier": "Theme Layout Modifier/Lyx_Theme Layout Modifier.lua",
