@@ -672,8 +672,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Project Launcher (themed).lua" type="script" desc="Lyx_Project Launcher (themed)">
-      <version name="2026.11.27.2001" author="Lyx" time="2026-11-27T20:01:29Z">
-        <source main="main" file="../Lyx_Project Launcher (themed).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/6d6bc6477d793b26dde8584feba03f3232f96766/Lyx_Project%20Launcher%20%28themed%29.lua</source>
+      <version name="2026.12.28.1645" author="Lyx" time="2026-12-28T16:45:33Z">
+        <source main="main" file="../Lyx_Project Launcher (themed).lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/3c4c78e3eb71291ef66fa6f02a5c8bdd427c4ee6/Lyx_Project%20Launcher%20%28themed%29.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Project Launcher MOD generator.lua" type="script" desc="Lyx_Project Launcher MOD generator">
@@ -712,8 +712,8 @@
       </version>
     </reapack>
     <reapack name="Lyx_Reset all midi device in background.lua" type="script" desc="Lyx_Reset all midi device in background">
-      <version name="2026.12.14.1721" author="Lyx" time="2026-12-14T17:21:08Z">
-        <source main="main" file="../Lyx_Reset all midi device in background.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/5b0f27f1fbb29ab47b24059d32eb3a3766dfd24a/Lyx_Reset%20all%20midi%20device%20in%20background.lua</source>
+      <version name="2026.12.28.1645" author="Lyx" time="2026-12-28T16:45:33Z">
+        <source main="main" file="../Lyx_Reset all midi device in background.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/3c4c78e3eb71291ef66fa6f02a5c8bdd427c4ee6/Lyx_Reset%20all%20midi%20device%20in%20background.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Reset midi input octave.lua" type="script" desc="Lyx_Reset midi input octave">
