@@ -1530,6 +1530,28 @@
         <source file="../Lyx FX Router/Modules/flux.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/5607ae1c02fca308d183beb6128fdf6a52c390a0/Lyx%20FX%20Router/Modules/flux.lua</source>
       </version>
     </reapack>
+    <reapack name="Lyx_MPElodyne.lua" type="script" desc="Lyx_MPElodyne">
+      <version name="2026.12.28.1637" author="Lyx" time="2026-12-28T16:37:25Z">
+        <changelog><![CDATA[[New] First release: a complete rewrite of ＦＥＲＲＯ's MPElodyne
+[New] Follow the playback, the project grid, the selection of the MIDI editor and its mouse modifiers
+[New] Keyboard Test: see what the keyboard really sends, and hear whether the instrument reacts to it]]></changelog>
+        <source main="main" file="../Lyx MPElodyne/Lyx_MPElodyne.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/Lyx_MPElodyne.lua</source>
+        <source file="../Lyx MPElodyne/README.md">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/README.md</source>
+        <source file="../Lyx MPElodyne/src/actions.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/actions.lua</source>
+        <source file="../Lyx MPElodyne/src/app.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/app.lua</source>
+        <source file="../Lyx MPElodyne/src/canvas.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/canvas.lua</source>
+        <source file="../Lyx MPElodyne/src/curve.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/curve.lua</source>
+        <source file="../Lyx MPElodyne/src/model.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/model.lua</source>
+        <source file="../Lyx MPElodyne/src/mouse.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/mouse.lua</source>
+        <source file="../Lyx MPElodyne/src/ops.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/ops.lua</source>
+        <source file="../Lyx MPElodyne/src/panels.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/panels.lua</source>
+        <source file="../Lyx MPElodyne/src/probe.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/probe.lua</source>
+        <source file="../Lyx MPElodyne/src/shape.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/shape.lua</source>
+        <source file="../Lyx MPElodyne/src/sound.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/sound.lua</source>
+        <source file="../Lyx MPElodyne/src/tools.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/tools.lua</source>
+        <source file="../Lyx MPElodyne/src/ui.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/41b7349f8f4e0e426255c236d7908c298ed29a83/Lyx%20MPElodyne/src/ui.lua</source>
+      </version>
+    </reapack>
     <reapack name="Lyx_Tuner.lua" type="script" desc="Lyx_Tuner">
       <version name="2026.12.21.1833" author="Lyx" time="2026-12-21T18:33:00Z">
         <changelog><![CDATA[[Fix] The transport no longer stays blocked if an error happens while the tuner closes]]></changelog>
