@@ -4,9 +4,9 @@
     local r=require("_lib._Lyx_HOME")
 
     ---setting---
-
-    NAMES={ }
-
+    NAMES={
+           }
+           
     --type part of your MIDI device names above (as shown in Preferences > MIDI Inputs), separate with ","
 
     -- no hard-coded names: pick devices from a menu (first run, or Shift held), remembered in ExtState
@@ -64,29 +64,29 @@
 
     local function main()
 
-	   time=reaper.time_precise()
+     time=reaper.time_precise()
 
-	   if  Time-time<=-0.01 then
+     if  Time-time<=-0.01 then
 
-		  local reset = false
-		  for abi=1,#NAMES do
-			 local bool,name = Present(NAMES[abi])
+      local reset = false
+      for abi=1,#NAMES do
+       local bool,name = Present(NAMES[abi])
 
-			 if  not Bool[abi] and bool then
-				reset = true
-				BBB(name.."  [Enable]")
-			 elseif Bool[abi] and not bool then
-				BBB(NAMES[abi].."  [Disable]")
-			 end
-			 Bool[abi]=bool
-		  end
-		  if  reset then reaper.Main_OnCommand(41175,0) end -- reset all MIDI devices, once per check
+       if  not Bool[abi] and bool then
+        reset = true
+        BBB(NAMES[abi].."  [Enable]")
+       elseif Bool[abi] and not bool then
+        BBB(NAMES[abi].."  [Disable]")
+       end
+       Bool[abi]=bool
+      end
+      if  reset then reaper.Main_OnCommand(41175,0) end -- reset all MIDI devices, once per check
 
-		  Time=time
+      Time=time
 
-	   end
+     end
 
-	   reaper.defer(main)
+     reaper.defer(main)
 
     end
 
@@ -94,7 +94,7 @@
     Bool={}
 
     for abi=1,#NAMES do
-	   Bool[abi] = Present(NAMES[abi])
+     Bool[abi] = Present(NAMES[abi])
     end
 
     reaper.defer(main)

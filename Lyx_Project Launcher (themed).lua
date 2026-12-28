@@ -4414,8 +4414,8 @@ do
         if type(_G.BBB) ~= 'function' then return end
         local it = items[1]
         local msg = (#items <= 1)
-            and ('Project Launcher  -  ' .. (it and (it.name or it.path) or ''))
-            or  ('Project Launcher  -  opening ' .. tostring(opened or #items) .. ' projects')
+            and ('Opening [ ' .. (it and (it.name or it.path) .. ' ]' or ''))
+            or  ('Opening ' .. tostring(opened or #items)   .. ' projects...' )
         -- focus back to REAPER, not the launcher window that is closing
         pcall(_G.BBB, msg, nil, reaper.GetMainHwnd())
     end
