@@ -26,12 +26,15 @@ sh("/usr/bin/truncate -s 600m '" .. ROOT .. "/songA/v1/Media/clip.mp4'")
 w(ROOT .. "/songA/v1/v1.RPP", rpp({ { "WAVE", "Media/a.wav" }, { "WAVE", "Media/f.wav" } }))
 w(ROOT .. "/songA/v2/v2.RPP", rpp({ { "WAVE", "../v1/Media/a.wav" } }))
 w(ROOT .. "/songA/v2/Media/x.txt", "x")
+-- one date for all: the date sort below must not depend on which second ffmpeg finished in
+sh("/usr/bin/find '" .. ROOT .. "' -type f -exec /usr/bin/touch -t 202601010000 {} +")
 
 -- ---------------------------------------------------------------- fake reaper
 local frame, popup, pressed = 0, nil, {}
 local seen, last_title, store = {}, nil, {}
 local sel_n, sel_frame, labels = 0, -1, {}
 local act_n, act_frame = 0, -1
+local kind_boxes, last_box, kind_hit, kind_state = 0, nil, nil, {}
 -- Rows (sorted by size): 1 environment, 2 folder, 3 clip.mp4, 4 f.wav, 5 a.wav, 6 unused.wav
 -- 40 click clip | 44 shift-click unused (range clip..unused off) | 46 Deselect all | 48 command-click a (only a)
 -- 52 sort Newest (a, clip, f, unused) | 54 press clip, drag to unused (clip, f, unused on)
@@ -39,7 +42,7 @@ local act_n, act_frame = 0, -1
 local act = { [40] = 3, [44] = 6, [48] = 5, [54] = 4, [60] = 1, [66] = 1 }
 local mods_at = { [44] = 1, [48] = 2 }
 local down = {}
-for _, f in ipairs({ 54, 55, 56, 57, 60, 61, 62, 66, 67, 68 }) do down[f] = true end
+for _, f in ipairs({ 54, 55, 56, 57, 60, 61, 62, 66, 67, 68, 72, 75 }) do down[f] = true end
 local function mouse_y_at(f)
     if f >= 54 and f <= 58 then return 153 end     -- centre of row 6
     if f >= 60 and f <= 69 then return 75 end      -- centre of row 3
@@ -59,6 +62,11 @@ setmetatable(R, { __index = function(_, name)
         if numeric2[n] then return numeric2[n][1], numeric2[n][2] end
         if numeric1[n] then return numeric1[n] end
         if n == "BeginChild" or n == "TreeNode" then return true end
+        if n == "DrawList_AddText" then
+            labels[frame] = labels[frame] or {}
+            labels[frame][#labels[frame] + 1] = a[5]
+        end
+        if n == "GetTextLineHeight" then return 14 end
         if n == "OpenPopup" then popup = a[2]; return end
         if n == "CloseCurrentPopup" then popup = nil; return end
         if n == "BeginPopupModal" then return popup == a[2] end
@@ -68,7 +76,9 @@ setmetatable(R, { __index = function(_, name)
         if n == "IsMouseDown" then return down[frame] or false end
         if n == "PointConvertNative" then return a[2], a[3] end
         if n == "Checkbox" then
-            if not tostring(a[2]):find("^##c") then
+            last_box = a[2]
+            if tostring(a[2]) == "##k" then kind_boxes = kind_boxes + 1; kind_state[frame] = a[3] end
+            if not tostring(a[2]):find("^##") then
                 labels[frame] = labels[frame] or {}
                 labels[frame][#labels[frame] + 1] = a[2]
             end
@@ -80,6 +90,11 @@ setmetatable(R, { __index = function(_, name)
         if n == "Mod_Ctrl" then return 2 end
         if n == "Mod_Super" then return 4 end
         if n == "IsItemActivated" then
+            if last_box == "##k" then      -- kind row: 72 press (all off), 75 press again (all on)
+                local hit = (frame == 72 or frame == 75) and kind_hit ~= frame
+                if hit then kind_hit = frame end
+                return hit
+            end
             act_n = (act_frame == frame) and act_n + 1 or 1
             act_frame = frame
             return act[frame] == act_n
@@ -105,6 +120,7 @@ function R.SetExtState(s, k, v) store[s .. k] = v end
 function R.HasExtState(s, k) return store[s .. k] ~= nil end
 function R.EnumProjects() return nil end
 function R.ShowConsoleMsg(s) io.stderr:write(s) end
+function R.time_precise() return os.clock() * 4 end
 function R.GetMousePosition() return 0, mouse_y_at(frame) end
 function R.PCM_Source_CreateFromFile(p) local f = io.open(p, "rb"); if f then f:close(); return { p = p } end end
 function R.GetMediaSourceLength() return 1 end
@@ -163,6 +179,8 @@ local confirmed = false
 while frame < 20000 do
     frame = frame + 1
     main({})
+    -- the scan runs in the background: hold the clock until the list is up
+    while frame == 3 and not seen["Rescan"] do os.execute("sleep 0.02"); main({}) end
     if last_title == "Done" or last_title == "Cancelled" or last_title == "Error" then break end
     for _, st in ipairs(steps) do
         if seen[st.when] == frame and frame >= (st.min or 0) then pressed[st.press] = true; st.when = "__done__" end
@@ -179,7 +197,7 @@ assert(confirmed, "second confirmation was shown")
 local function has(frame_no, pat)
     for _, l in ipairs(labels[frame_no] or {}) do if l:find(pat) then return true end end
 end
-assert(has(31, "songA##n") and has(31, "v1/Media"), "dir row is relative to its environment")
+assert(has(31, "^songA$") and has(31, "v1/Media"), "dir row is relative to its environment")
 assert(not has(31, "songA/") and not has(32, "songA/"), "environment folder not shown twice")
 -- sort by size: the 600 MB video comes before the wav files
 local order = labels[36] or {}
@@ -200,7 +218,8 @@ assert(not exists(ROOT .. "/songA/v1/Media/a.wav") and not exists(ROOT .. "/song
 assert(not exists(ROOT .. "/songA/v1/Media/clip.mp4"), "video trashed")
 assert(not exists(ROOT .. "/songA/v1/Media/unused.wav"), "unused audio trashed")
 assert(exists(ROOT .. "/songA/v2/Media/x.txt") and exists(ROOT .. "/songA/v1/v1.RPP.slimbak.gz"), "other files kept, backup written")
+assert(kind_state[71] == true and kind_state[74] == false and kind_state[77] == true, "kind row switches a whole kind")
 print("GUI smoke ok in " .. frame .. " frames")
 
 os.execute("/bin/rm -rf '" .. R0 .. "'")
-os.execute("/bin/rm -f \"$HOME\"/.Trash/a.wav_* \"$HOME\"/.Trash/f.wav_* \"$HOME\"/.Trash/clip.mp4_* \"$HOME\"/.Trash/a.wav.reapeaks_*")
+os.execute("/bin/rm -f \"$HOME\"/.Trash/a.wav_* \"$HOME\"/.Trash/f.wav_* \"$HOME\"/.Trash/clip.mp4_* \"$HOME\"/.Trash/unused.wav_* \"$HOME\"/.Trash/a.wav.reapeaks_*")

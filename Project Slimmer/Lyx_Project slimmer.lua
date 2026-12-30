@@ -12,7 +12,20 @@
     Needs: ReaImGui 0.10+, ffmpeg (Homebrew). macOS only for now.
 
     @changelog
-      [New] Slim down finished project folders: unused audio and big videos go to the Trash, WAV becomes verified FLAC
+      [New] Tick or untick a whole kind at once (video, unused, WAV, undo, backup); drag across to set several
+      [New] Right-click a file or folder to show it in Finder
+      [New] Scans can be cancelled
+      [Improve] Scanning runs in the background and is about twice as fast; a rescan is faster still
+      [Improve] Converting is faster: more files at once, and each WAV is read once instead of twice
+      [Improve] Projects keep their date, permissions and Finder tags when they are updated
+      [Fix] Audio loaded by an FX (samplers, reverbs) is recognised and left alone
+      [Fix] Files whose accented names are stored differently on disk are no longer taken for unused
+      [Fix] A WAV that one project uses in a way that can't be updated is no longer converted
+      [Fix] Files in the project's render folder are not ticked by default
+      [Fix] Locking a folder no longer locks others whose name contains it
+      [Fix] Missing ffmpeg is reported before starting
+      [Fix] Closing the window while converting stops the conversion and removes its files
+      [Fix] Files on other disks are never copied into the Trash of the system disk
 ]]
 
 local R = reaper
@@ -23,6 +36,7 @@ local G = require("_lib._Lyx_GUI")
 local T = require("_lib._Lyx_Theme")
 local DT = require("_lib._Lyx_DragToggle")
 local C = dofile(script_dir .. "/slimmer_core.lua")
+C.clock = R.time_precise
 
 local SECTION = "Lyx_ProjectSlimmer"
 local THEME_KEY = "ProjectSlimmer"
@@ -35,7 +49,7 @@ local S = {
     mode = "idle",        -- idle | scan | review | run | done
     root = nil, scan = nil,
     rows = nil, dirty = true, stats_dirty = true,
-    drag = nil,
+    drag = nil, kind_drag = nil,
     modal = nil,          -- "notes" | "confirm1" | "confirm2"
     open_modal = false, confirm_t = 0,
     run = nil, result = nil, msg = nil,
@@ -120,12 +134,24 @@ local function item_tip(it)
     return t
 end
 
+local function reveal(p) os.execute("/usr/bin/open -R " .. C.q(p) .. " &") end
+
 local function dir_of(p) return p:match("^(.*)/[^/]*$") or p end
 
 -- ------------------------------------------------------------------ tree
+-- The folder `up` levels above the file (1 = the one it is in)
+local function folder_at(it, up)
+    local p = it.path
+    for _ = 1, up do p = dir_of(p) end
+    return p
+end
+
 local function build_tree(scan)
     for _, e in ipairs(scan.envs) do
-        local root = { dirs = {}, order = {}, items = {}, name = e.name, sname = e.name:lower(), open = false }
+        -- files lying directly in the dropped folder have no folder of their own
+        local first = e.items[1]
+        local top = e.strip and first and first.rel:sub(1, #e.names[1] + 1) == e.names[1] .. "/"
+        local root = { dirs = {}, order = {}, items = {}, path = scan.root .. (top and "/" .. e.names[1] or ""), name = e.name, sname = e.name:lower(), open = false }
         for _, it in ipairs(e.items) do
             it.default = it.checked
             it.sname = it.rel:match("[^/]*$"):lower()
@@ -136,7 +162,7 @@ local function build_tree(scan)
             for k = 1, #comps - 1 do
                 local d = node.dirs[comps[k]]
                 if not d then
-                    d = { dirs = {}, order = {}, items = {}, name = comps[k], sname = comps[k]:lower(), open = false }
+                    d = { dirs = {}, order = {}, items = {}, path = folder_at(it, #comps - k), name = comps[k], sname = comps[k]:lower(), open = false }
                     node.dirs[comps[k]] = d
                     node.order[#node.order + 1] = d
                 end
@@ -193,20 +219,26 @@ local function build_rows()
     S.rows, S.dirty = rows, false
 end
 
+-- S.tot[kind] = what is ticked; S.kinds[kind] = every unlocked file of that kind (n / sel for its box)
 local function all_stats()
-    local tot = { n = 0 }
-    for _, k in ipairs(KIND_ORDER) do tot[k] = { n = 0, size = 0 } end
+    local tot, kinds = { n = 0 }, {}
+    for _, k in ipairs(KIND_ORDER) do
+        tot[k] = { n = 0, size = 0 }
+        kinds[k] = { n = 0, sel = 0, size = 0 }
+    end
     for _, e in ipairs(S.scan.envs) do
         if #e.items > 0 then node_stats(e.tree) end
         for _, it in ipairs(e.items) do
+            local x, k = tot[it.kind], kinds[it.kind]
+            if not e.locked then k.n, k.size = k.n + 1, k.size + it.size end
             if it.checked then
-                local x = tot[it.kind]
                 x.n, x.size = x.n + 1, x.size + it.size
+                k.sel = k.sel + 1
                 tot.n = tot.n + 1
             end
         end
     end
-    S.tot, S.stats_dirty = tot, false
+    S.tot, S.kinds, S.stats_dirty = tot, kinds, false
 end
 
 local function notes_count()
@@ -220,10 +252,19 @@ local function notes_count()
     return n
 end
 
+-- Something that kept files unticked, or leaves a project incomplete: worth showing right away.
+local function has_warnings()
+    for _, e in ipairs(S.scan.envs) do
+        if not e.locked and #e.items > 0 and e.risky then return true end
+    end
+    return false
+end
+
 -- ------------------------------------------------------------------ actions
 local function start_scan(root)
     root = root:gsub("/+$", "")
     if root == "" then return end
+    if S.scan and not S.scan.done then C.cancel_scan(S.scan) end
     R.SetExtState(SECTION, "last", root, true)
     S.anchor = nil
     S.root, S.scan, S.rows, S.drag, S.msg, S.result = root, C.new_scan(root, { locks = LOCKS }), nil, nil, nil, nil
@@ -238,25 +279,30 @@ local function unlocked_items()
     return t
 end
 
-local function open_projects_inside(root)
+-- The first open project for which test(path in lower case) is true
+local function find_open(test)
     local i = 0
     while true do
         local proj, fn = R.EnumProjects(i)
         if not proj then break end
-        if fn and fn ~= "" and fn:sub(1, #root + 1) == root .. "/" then return fn end
+        if fn and fn ~= "" and test(fn:lower()) then return fn end
         i = i + 1
     end
 end
 
+local function open_projects_inside(root)
+    root = root:lower() .. "/"
+    return find_open(function(fn) return fn:sub(1, #root) == root end)
+end
+
 local function set_lock(e, on)
-    local name = e.names[1]
     local out = {}
     for _, p in ipairs(LOCKS) do
         local hit = false
-        for _, n in ipairs(e.names) do if n:find(p, 1, true) then hit = true end end
+        for _, n in ipairs(e.names) do if C.lock_match(p, n) then hit = true end end
         if not hit then out[#out + 1] = p end
     end
-    if on then out[#out + 1] = name end
+    if on then for _, n in ipairs(e.names) do out[#out + 1] = "=" .. n end end
     LOCKS = out
     save_locks(LOCKS)
     e.locked = on
@@ -286,10 +332,11 @@ local function begin_run()
         end
     end
     local run = { phase = "convert", wav = wav, other = other, jobs = jobs, conv = {}, fails = {}, ok = 0,
-                  new_bytes = 0, trashed = 0, trashed_n = 0, t0 = os.time() }
+                  new_bytes = 0, trashed = 0, trashed_n = 0, t0 = os.time(), size = {}, bytes = 0, done_bytes = 0 }
+    for _, it in ipairs(wav) do run.size[it.path] = it.size; run.bytes = run.bytes + it.size end
     if #jobs > 0 then
         local h, err = C.start_convert(jobs)
-        if not h then S.msg = err; return end
+        if not h then S.msg, S.modal, S.open_modal = err, "confirm1", true; return end
         run.h = h
     else
         run.phase = "trash"
@@ -305,6 +352,12 @@ local function cancel_run()
     end
 end
 
+-- Files this run made and no project uses yet: nothing of the user's, so no need for the Trash
+local function discard_output(run)
+    for _, r in pairs(run.conv) do os.remove(r.dst) end
+    run.ok, run.conv = 0, {}
+end
+
 local function finish_run(msg)
     local run = S.run
     S.result = {
@@ -312,7 +365,10 @@ local function finish_run(msg)
         fails = run.fails, converted = run.ok, cancelled = run.cancelled, msg = msg,
         secs = os.time() - run.t0,
     }
-    if run.h then C.cleanup_convert(run.h) end
+    for _, h in ipairs({ run.h or false, run.bh or false }) do
+        -- still working (after an error): tell it to stop; it needs its folder until then
+        if h then if C.finished(h) then C.cleanup(h) elseif h.stop then C.cancel_convert(h) end end
+    end
     S.mode, S.run = "done", nil
 end
 
@@ -322,6 +378,7 @@ local function run_step()
     local run = S.run
     if run.phase == "convert" then
         for _, r in ipairs(C.poll_convert(run.h)) do
+            run.done_bytes = run.done_bytes + (run.size[r.src] or 0)
             if r.ok then
                 run.conv[r.src] = r
                 run.ok = run.ok + 1
@@ -331,20 +388,12 @@ local function run_step()
         end
         run.done_n = run.ok + #run.fails
         if run.h.finished then
-            for _, r in ipairs(C.poll_convert(run.h)) do
-                if r.ok then run.conv[r.src] = r; run.ok = run.ok + 1
-                else run.fails[#run.fails + 1] = { path = r.src, why = r.why } end
-            end
             if run.cancelled then
-                -- throw away what was produced; originals and projects were never touched
-                local extra = {}
-                for _, r in pairs(run.conv) do extra[#extra + 1] = r.dst end
-                C.trash(extra)
-                run.ok, run.conv = 0, {}
+                discard_output(run)      -- originals and projects were never touched
                 finish_run("Cancelled")
                 return
             end
-            run.phase, run.qi = "check", nil
+            run.phase = "check"
         end
     elseif run.phase == "check" then
         -- REAPER itself must be able to open every new file; its source type is the project tag
@@ -358,7 +407,7 @@ local function run_step()
         for _ = 1, 15 do
             run.ki = run.ki + 1
             local src = run.keys[run.ki]
-            if not src then run.phase = "rewrite"; run.ri = 0; break end
+            if not src then run.phase = "backup"; break end
             local r = run.conv[src]
             local pcm = R.PCM_Source_CreateFromFile(r.dst)
             local okfile, tag = false, nil
@@ -372,23 +421,28 @@ local function run_step()
                 run.map[key_of(src)] = { new = r.dst, tag = tag:upper() }
             else
                 run.fails[#run.fails + 1] = { path = src, why = "REAPER can't open the new file" }
-                run.bad_dst = run.bad_dst or {}
-                run.bad_dst[#run.bad_dst + 1] = r.dst
+                os.remove(r.dst)
                 run.conv[src] = nil
             end
         end
-    elseif run.phase == "rewrite" then
-        run.todo = run.todo or (function()
-            local t = {}
+    elseif run.phase == "backup" then
+        if not run.bh then
+            local todo, paths = {}, {}
             for _, rec in ipairs(S.scan.rpps) do
                 for _, ref in ipairs(rec.refs) do
                     local tg = ref.targets[1]
                     if ref.type == "WAVE" and tg and tg.key and (ref.kind == "exact" or ref.kind == "name")
-                       and run.map[tg.key] then t[#t + 1] = rec; break end
+                       and run.map[tg.key] then
+                        todo[#todo + 1], paths[#paths + 1] = rec, rec.path
+                        break
+                    end
                 end
             end
-            return t
-        end)()
+            run.todo, run.bh = todo, C.start_backup(paths)
+        elseif C.finished(run.bh) then
+            run.phase, run.ri = "rewrite", 0
+        end
+    elseif run.phase == "rewrite" then
         run.blocked, run.used_dst = run.blocked or {}, run.used_dst or {}
         run.ri = run.ri + 1
         local rec = run.todo[run.ri]
@@ -397,12 +451,15 @@ local function run_step()
             return
         end
         run.cur = rec.rel
-        local n, err = C.rewrite_rpp(S.scan, rec, run.map)
+        local n, err
+        if find_open(function(fn) return fn == rec.path:lower() end) then err = "Open in REAPER"
+        else n, err = C.rewrite_rpp(S.scan, rec, run.map, run.bh.bak[rec.path]) end
         if n then
             for _, ref in ipairs(rec.refs) do
                 local tg = ref.targets[1]
                 if ref.type == "WAVE" and tg and tg.key and run.map[tg.key] then run.used_dst[run.map[tg.key].new] = true end
             end
+            for k in pairs(err) do run.blocked[k] = true end      -- still used under the old name
         else
             run.fails[#run.fails + 1] = { path = rec.path, why = tostring(err) }
             for _, ref in ipairs(rec.refs) do
@@ -413,23 +470,24 @@ local function run_step()
     elseif run.phase == "trash" then
         if not run.list then
             local list, sizes = {}, {}
-            for src, r in pairs(run.conv) do
-                local blocked = run.blocked and run.blocked[key_of(src)]
-                if blocked then
-                    run.fails[#run.fails + 1] = { path = src, why = "Project not updated, WAV kept" }
-                else
-                    list[#list + 1] = src; sizes[src] = r.ssize
-                    run.new_bytes = run.new_bytes + r.dsize
-                    if C.fexists(src .. ".reapeaks") then list[#list + 1] = src .. ".reapeaks"; sizes[src .. ".reapeaks"] = 0 end
-                end
-                if blocked and not (run.used_dst and run.used_dst[r.dst]) then
-                    list[#list + 1] = r.dst; sizes[r.dst] = 0
-                elseif blocked then
-                    run.new_bytes = run.new_bytes + r.dsize
+            local function add(p, size)
+                list[#list + 1], sizes[p] = p, size
+                -- its peak file, beside it or in peaks/
+                for _, pk in ipairs({ p .. ".reapeaks", C.dir(p) .. "/peaks/" .. C.base(p) .. ".reapeaks" }) do
+                    if C.fexists(pk) then list[#list + 1] = pk end
                 end
             end
-            for _, d in ipairs(run.bad_dst or {}) do list[#list + 1] = d; sizes[d] = 0 end
-            for _, it in ipairs(run.other) do list[#list + 1] = it.path; sizes[it.path] = it.size end
+            for src, r in pairs(run.conv) do
+                if not (run.blocked and run.blocked[key_of(src)]) then
+                    add(src, r.ssize)
+                    run.new_bytes = run.new_bytes + r.dsize
+                else
+                    run.fails[#run.fails + 1] = { path = src, why = "Project not updated, WAV kept" }
+                    if run.used_dst[r.dst] then run.new_bytes = run.new_bytes + r.dsize
+                    else os.remove(r.dst); run.ok = run.ok - 1 end
+                end
+            end
+            for _, it in ipairs(run.other) do add(it.path, it.size) end
             run.list, run.sizes, run.ti = list, sizes, 0
         end
         local from = run.ti + 1
@@ -443,8 +501,9 @@ local function run_step()
         local left = {}
         for _, p in ipairs(C.trash(slice)) do left[p] = true end
         for _, p in ipairs(slice) do
-            if left[p] then run.fails[#run.fails + 1] = { path = p, why = "Couldn't move to Trash" }
-            else run.trashed = run.trashed + (run.sizes[p] or 0); run.trashed_n = run.trashed_n + 1 end
+            local size = run.sizes[p]      -- nil for peak files: not worth counting or reporting
+            if size and left[p] then run.fails[#run.fails + 1] = { path = p, why = "Couldn't move to Trash" }
+            elseif size then run.trashed = run.trashed + size; run.trashed_n = run.trashed_n + 1 end
         end
         run.ti = to
     end
@@ -469,15 +528,22 @@ local function tri_checkbox(id, node, disabled, forced)
     if disabled then R.ImGui_EndDisabled(ctx) end
 end
 
--- Mouse Y in ImGui coordinates, from the system cursor: keeps tracking when the pointer leaves the
+-- Mouse in ImGui coordinates, from the system cursor: keeps tracking when the pointer leaves the
 -- window or is flicked past the list (same as Lyx Tuner).
-local function mouse_y()
+local function mouse_xy()
     if R.GetMousePosition and R.ImGui_PointConvertNative then
-        local nx, ny = R.GetMousePosition()
-        local _, y = R.ImGui_PointConvertNative(ctx, nx, ny, false)
-        if y then return y end
+        local x, y = R.ImGui_PointConvertNative(ctx, R.GetMousePosition())
+        if y then return x, y end
     end
-    return select(2, R.ImGui_GetMousePos(ctx))
+    return R.ImGui_GetMousePos(ctx)
+end
+
+-- Right-click menu of the last item
+local function context_menu(path)
+    if R.ImGui_BeginPopupContextItem(ctx, "##ctx") then
+        if R.ImGui_MenuItem(ctx, "Show in Finder") then reveal(path) end
+        R.ImGui_EndPopup(ctx)
+    end
 end
 
 -- A box is an item (state = checked) or a folder / environment node (state = everything ticked).
@@ -569,8 +635,7 @@ end
 
 local function draw_scan(ctx)
     local s = S.scan
-    local t0 = os.clock()
-    while not C.step(s, 0.02) and os.clock() - t0 < 0.03 do end
+    C.step(s, 0.02)
     if s.err then
         R.ShowConsoleMsg("\n[Project slimmer] " .. tostring(s.err) .. "\n")
         S.msg, S.mode, S.scan = "Scan failed (see console)", "idle", nil
@@ -579,21 +644,64 @@ local function draw_scan(ctx)
     if s.done then
         build_tree(s)
         S.mode, S.dirty, S.stats_dirty = "review", true, true
-        S.modal = notes_count() > 0 and "notes" or nil
+        S.modal = has_warnings() and "notes" or nil
         S.open_modal = S.modal ~= nil
         return
     end
-    local label = ({ list = "Listing files", parse = "Reading projects", plan = "Analyzing" })[s.phase] or ""
-    local frac = (s.phase == "parse" and s.total > 0) and (s.prog / s.total) or -1 * (os.clock() % 1)
+    local label = ({ list = "Listing files", parse = "Reading projects", fx = "Reading FX", plan = "Analyzing" })[s.phase] or ""
+    local counted = s.phase == "parse"
     R.ImGui_Dummy(ctx, 1, G.S(30))
-    G.dim_text(ctx, label .. (s.phase == "parse" and string.format("  %d / %d", s.prog, s.total) or ""))
-    R.ImGui_ProgressBar(ctx, s.phase == "parse" and frac or (os.clock() % 1), -1, G.S(8), "")
+    G.dim_text(ctx, label .. (counted and string.format("  %d / %d", s.prog, s.total) or ""))
+    -- negative = moving bar without a value
+    R.ImGui_ProgressBar(ctx, counted and s.prog / math.max(1, s.total) or -R.time_precise(), -1, G.S(8), "")
     if s.cur then G.dim_text(ctx, fit(s.cur:match("[^/]*$"), R.ImGui_GetContentRegionAvail(ctx))) end
+    R.ImGui_Dummy(ctx, 1, G.S(10))
+    if G.button(ctx, "Cancel", G.S(110), nil, "plain") then
+        C.cancel_scan(s)
+        S.mode, S.scan, S.root = "idle", nil, nil
+    end
+end
+
+-- One box per kind, setting every unlocked file of it. Drag across to set several (DragToggle rule).
+local function draw_kinds(ctx)
+    local shown, items, states, pressed = {}, {}, {}, nil
+    for _, k in ipairs(KIND_ORDER) do
+        local x = S.kinds[k]
+        if x.n > 0 then shown[#shown + 1] = k; states[k] = x.sel == x.n end
+    end
+    for i, k in ipairs(shown) do
+        local x = S.kinds[k]
+        if i > 1 then R.ImGui_SameLine(ctx, nil, G.S(14)) end
+        R.ImGui_PushID(ctx, k)
+        local forced
+        local pv = S.kind_drag and S.kind_drag.preview
+        if pv and pv[k] ~= S.kind_drag.orig[k] then forced = pv[k] end
+        tri_checkbox("##k", x, false, forced)
+        if R.ImGui_IsItemActivated(ctx) then pressed = k end
+        local x0 = R.ImGui_GetItemRectMin(ctx)
+        local x1 = R.ImGui_GetItemRectMax(ctx)
+        items[i] = { key = k, lo = x0, hi = x1 }
+        R.ImGui_SameLine(ctx, nil, G.S(5))
+        G.color_text(ctx, KIND[k].col(), KIND[k].tag)
+        R.ImGui_SameLine(ctx, nil, G.S(5))
+        G.color_text(ctx, G.dim, fmt_size(x.size))
+        if R.ImGui_IsItemHovered(ctx) then R.ImGui_SetTooltip(ctx, string.format("%d / %d", x.sel, x.n)) end
+        R.ImGui_PopID(ctx)
+    end
+    if pressed and not S.kind_drag then S.kind_drag = DT.begin(states, pressed) end
+    local d = S.kind_drag
+    if not d then return end
+    d.preview = DT.preview(d, items, (mouse_xy()))
+    if R.ImGui_IsMouseDown(ctx, R.ImGui_MouseButton_Left()) then return end
+    for _, it in ipairs(unlocked_items()) do
+        local v = d.preview[it.kind]
+        if v ~= nil and v ~= d.orig[it.kind] then it.checked = v end
+    end
+    S.kind_drag, S.stats_dirty = nil, true
 end
 
 local function draw_summary(ctx)
     local t = S.tot
-    local parts = {}
     local del = t.video.size + t.unused.size + t.undo.size + t.bak.size
     R.ImGui_AlignTextToFramePadding(ctx)
     G.color_text(ctx, G.fg, "Trash")
@@ -664,7 +772,7 @@ local function draw_list(ctx, list_h)
     local preview
     if S.drag then
         local _, items = boxes()
-        local my = mouse_y()
+        local _, my = mouse_xy()
         preview = DT.preview(S.drag, items, my)
         if R.ImGui_IsMouseDown(ctx, R.ImGui_MouseButton_Left()) then
             -- pointer above / below the list: keep scrolling so far rows can be reached
@@ -695,12 +803,13 @@ local function draw_list(ctx, list_h)
             if not row.locked and R.ImGui_IsItemActivated(ctx) then pressed = it end
             if row.locked then R.ImGui_EndDisabled(ctx) end
             if R.ImGui_IsItemHovered(ctx) and not S.drag then R.ImGui_SetTooltip(ctx, item_tip(it)) end
+            context_menu(it.path)
             R.ImGui_SameLine(ctx, tag_x)
             local k = KIND[it.kind]
             G.color_text(ctx, k.col(), k.tag .. ((it.kind ~= "wav" and it.refs > 0) and ("  " .. it.refs) or ""))
             local sz = fmt_size(it.size)
             R.ImGui_SameLine(ctx, size_x + size_w - R.ImGui_CalcTextSize(ctx, sz))
-            G.dim_text(ctx, sz)
+            G.color_text(ctx, G.dim, sz)
         else
             local node = row.node
             local is_env = row.t == "env"
@@ -712,21 +821,30 @@ local function draw_list(ctx, list_h)
             local nx = R.ImGui_GetCursorPosX(ctx)
             local label = is_env and row.env.name or row.label
             local lock_w = is_env and G.S(70) or 0
-            local arrow = node.open and "v  " or ">  "
-            if R.ImGui_Selectable(ctx, arrow .. fit(label, tag_x - nx - G.S(40) - lock_w) .. "##n", false, 0, tag_x - nx - G.S(4) - lock_w, 0)
-               and not S.drag then
+            local ax, ay = R.ImGui_GetCursorScreenPos(ctx)
+            ay = ay + (R.ImGui_GetFrameHeight(ctx) - R.ImGui_GetTextLineHeight(ctx)) / 2
+            local arrow_w = G.S(18)
+            if R.ImGui_Selectable(ctx, "##n", false, 0, tag_x - nx - G.S(4) - lock_w, 0) and not S.drag then
                 node.open = not node.open
                 S.dirty = true
             end
             if R.ImGui_IsItemHovered(ctx) and is_env then R.ImGui_SetTooltip(ctx, row.env.name) end
+            if node.path then context_menu(node.path) end
+            local dl, th = R.ImGui_GetWindowDrawList(ctx), R.ImGui_GetTextLineHeight(ctx)
+            local cx, cy, h = ax + G.S(6), ay + th / 2, th * 0.26
+            if node.open then R.ImGui_DrawList_AddTriangleFilled(dl, cx - h, cy - h * 0.6, cx + h, cy - h * 0.6, cx, cy + h * 0.8, G.col(G.dim))
+            else R.ImGui_DrawList_AddTriangleFilled(dl, cx - h * 0.6, cy - h, cx - h * 0.6, cy + h, cx + h * 0.8, cy, G.col(G.dim)) end
+            R.ImGui_DrawList_AddText(dl, ax + arrow_w, ay, G.col(G.fg), fit(label, tag_x - nx - arrow_w - G.S(12) - lock_w))
             if is_env then
                 R.ImGui_SameLine(ctx, tag_x - lock_w)
                 if G.button(ctx, (row.env.locked and "Unlock" or "Lock") .. "##lk", lock_w - G.S(6), nil, row.env.locked and "good" or "plain") then
                     set_lock(row.env, not row.env.locked)
                 end
             end
-            R.ImGui_SameLine(ctx, size_x + size_w - R.ImGui_CalcTextSize(ctx, fmt_size(node.ssize)))
-            if node.ssize > 0 then G.color_text(ctx, G.fg, fmt_size(node.ssize)) else G.dim_text(ctx, fmt_size(node.size)) end
+            local ticked = node.ssize > 0
+            local sz = fmt_size(ticked and node.ssize or node.size)
+            R.ImGui_SameLine(ctx, size_x + size_w - R.ImGui_CalcTextSize(ctx, sz))
+            G.color_text(ctx, ticked and G.fg or G.dim, sz)
         end
         R.ImGui_PopID(ctx)
     end
@@ -760,6 +878,7 @@ local function draw_review(ctx)
 
     drop_zone(R.ImGui_GetFrameHeight(ctx) * 1.3)
     draw_summary(ctx)
+    draw_kinds(ctx)
 
     local fh = R.ImGui_GetFrameHeightWithSpacing(ctx)
     local _, avail = R.ImGui_GetContentRegionAvail(ctx)
@@ -794,7 +913,7 @@ local NOTE_LABEL = {
     cross = { "Borrowed from another version", "A project uses media stored beside a different project" },
     shared = { "Shared media", "Used by projects in different folders; all are updated together" },
     byname = { "Relinked by name", "Old location not found; the file with the same name is used" },
-    fx = { "FX may load audio", "ReaSamplOmatic / ReaVerb can reference files the scan can't see" },
+    fx = { "Loaded by an FX", "Left as they are" },
     unreadable = { "Unreadable project", "" },
 }
 local NOTE_ORDER = { "missing", "ambig", "fx", "unreadable", "cross", "shared", "byname" }
@@ -802,7 +921,7 @@ local NOTE_ORDER = { "missing", "ambig", "fx", "unreadable", "cross", "shared", 
 local function note_line(kind, x)
     if kind == "missing" then return (x.rpp:match("[^/]*$")) .. "   " .. x.ref:match("[^/\\]*$") end
     if kind == "ambig" then return (x.rpp:match("[^/]*$")) .. "   " .. x.ref:match("[^/\\]*$") .. "  (" .. x.n .. ")" end
-    if kind == "cross" or kind == "byname" then return (x.rpp:match("[^/]*$")) .. "   " .. (x.file or x.ref):match("[^/]*$") end
+    if kind == "cross" or kind == "byname" or kind == "fx" then return (x.rpp:match("[^/]*$")) .. "   " .. (x.file or x.ref):match("[^/]*$") end
     if kind == "shared" then return x.file:match("[^/]*$") .. "  (" .. x.n .. " folders)" end
     return x.rpp:match("[^/]*$")
 end
@@ -811,7 +930,7 @@ local function draw_modals(ctx)
     if S.modal and S.open_modal then
         R.ImGui_OpenPopup(ctx, "##" .. S.modal)
         S.open_modal = false
-        S.confirm_t = os.clock()
+        S.confirm_t = R.time_precise()
     end
     if not S.modal then return end
 
@@ -875,12 +994,14 @@ local function draw_modals(ctx)
                 G.color_text(ctx, G.bad, "Open in REAPER:")
                 G.dim_text(ctx, fit(inside:match("[^/]*$"), R.ImGui_GetContentRegionAvail(ctx)))
             end
+            local no_tool = t.wav.n > 0 and not (C.find_tool("ffmpeg") and C.find_tool("ffprobe"))
+            if no_tool then G.color_text(ctx, G.bad, "ffmpeg not found") end
             if S.msg then G.color_text(ctx, G.bad, S.msg) end
             R.ImGui_SetCursorPosY(ctx, R.ImGui_GetWindowHeight(ctx) - R.ImGui_GetFrameHeightWithSpacing(ctx) * 1.6)
             if G.button(ctx, "Cancel", G.S(110), nil, "plain") then R.ImGui_CloseCurrentPopup(ctx); S.modal = nil end
             R.ImGui_SameLine(ctx)
             G.align_right(ctx, G.S(110))
-            R.ImGui_BeginDisabled(ctx, inside ~= nil)
+            R.ImGui_BeginDisabled(ctx, inside ~= nil or no_tool)
             if G.button(ctx, "Next", G.S(110), nil, "bad") then
                 R.ImGui_CloseCurrentPopup(ctx)
                 S.modal, S.open_modal = "confirm2", true
@@ -899,7 +1020,7 @@ local function draw_modals(ctx)
             G.title(ctx, "Move to Trash")
             G.big_text(ctx, fmt_size(del), 28, G.bad)
             G.dim_text(ctx, string.format("%d files", t.n))
-            local wait = 2 - (os.clock() - S.confirm_t)
+            local wait = 2 - (R.time_precise() - S.confirm_t)
             R.ImGui_SetCursorPosY(ctx, R.ImGui_GetWindowHeight(ctx) - R.ImGui_GetFrameHeightWithSpacing(ctx) * 1.6)
             if G.button(ctx, "Cancel", G.S(110), nil, "plain") then R.ImGui_CloseCurrentPopup(ctx); S.modal = nil end
             R.ImGui_SameLine(ctx)
@@ -917,7 +1038,7 @@ local function draw_modals(ctx)
     end
 end
 
-local PHASE_LABEL = { convert = "Converting", check = "Verifying", rewrite = "Updating projects", trash = "Moving to Trash" }
+local PHASE_LABEL = { convert = "Converting", check = "Verifying", backup = "Backing up projects", rewrite = "Updating projects", trash = "Moving to Trash" }
 
 local function draw_run(ctx)
     local run = S.run
@@ -933,7 +1054,7 @@ local function draw_run(ctx)
     G.title(ctx, PHASE_LABEL[run.phase] or "")
     local frac, text = 0, ""
     if run.phase == "convert" then
-        frac = run.done_n and run.done_n / math.max(1, #run.jobs) or 0
+        frac = run.done_bytes / math.max(1, run.bytes)
         text = string.format("%d / %d", run.done_n or 0, #run.jobs)
     elseif run.phase == "rewrite" then
         frac = run.todo and run.ri / math.max(1, #run.todo) or 0
@@ -943,6 +1064,8 @@ local function draw_run(ctx)
         text = run.list and string.format("%d / %d", run.ti, #run.list) or ""
     elseif run.phase == "check" then
         frac = run.ki and run.ki / math.max(1, #run.keys) or 0
+    elseif run.phase == "backup" then
+        frac = -R.time_precise()
     end
     R.ImGui_ProgressBar(ctx, frac, -1, G.S(14), text)
     if #run.fails > 0 then G.color_text(ctx, G.warn, #run.fails .. " failed") end
@@ -971,6 +1094,7 @@ local function draw_done(ctx)
             for i = 1, math.min(#r.fails, 60) do
                 G.dim_text(ctx, fit(r.fails[i].path:match("[^/]*$") .. "   " .. r.fails[i].why, R.ImGui_GetContentRegionAvail(ctx)))
             end
+            if #r.fails > 60 then G.dim_text(ctx, "+" .. (#r.fails - 60)) end
             R.ImGui_EndChild(ctx)
         end
     end
@@ -985,19 +1109,31 @@ local function main(ctx)
     draw_top(ctx)
     if S.mode == "idle" then
         draw_idle(ctx)
-        -- drop target for the idle screen is drawn inside draw_idle
     elseif S.mode == "scan" then draw_scan(ctx)
     elseif S.mode == "review" then draw_review(ctx)
     elseif S.mode == "run" then draw_run(ctx)
     elseif S.mode == "done" then draw_done(ctx) end
     if S.mode == "review" then draw_modals(ctx) end
-    return true
 end
 
-local last = R.GetExtState(SECTION, "last")
-if last ~= "" and R.GetExtState(SECTION, "autoload") == "1" then start_scan(last) end
+-- Closed half-way: stop the background work. Projects already updated and the originals both stay valid.
+local function on_exit()
+    if S.scan and not S.scan.done then C.cancel_scan(S.scan) end
+    local run = S.run
+    if run and (run.phase == "convert" or run.phase == "check") then
+        C.cancel_convert(run.h)
+        for _, r in ipairs(C.poll_convert(run.h)) do if r.ok then run.conv[r.src] = r end end
+        discard_output(run)
+    end
+end
 
-G.run(ctx, "Project slimmer", main, {
-    w = 820, h = 640, min_w = 600, min_h = 420,
+local opts
+opts = {
+    w = 820, h = 640, min_w = 760, min_h = 420, on_exit = on_exit,
     flags = R.ImGui_WindowFlags_NoCollapse() | R.ImGui_WindowFlags_NoScrollbar() | R.ImGui_WindowFlags_NoScrollWithMouse(),
-})
+}
+G.run(ctx, "Project slimmer", function(c)
+    main(c)
+    opts.esc = S.mode ~= "run"      -- Esc must not abandon a clean-up half-way
+    return true
+end, opts)

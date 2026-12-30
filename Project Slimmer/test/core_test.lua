@@ -34,12 +34,34 @@ wav(R .. "/songB/Media/b.wav", "pcm_s16le")
 wav(R .. "/songB/Media/unused2.wav", "pcm_s16le")
 w(R .. "/songB/songB.rpp", rpp({ { "WAVE", "Media/b.wav" }, { "WAVE", "Media/ghost.wav" } }))
 wav(R .. "/冷歌/Media/z.wav", "pcm_s16le")
+-- songC: things that must never be taken for unused or converted
+wav(R .. "/songC/Media/used.wav", "pcm_s16le")
+wav(R .. "/songC/Media/kick.wav", "pcm_s16le")
+wav(R .. "/songC/Media/大鼓.wav", "pcm_s16le")
+wav(R .. "/songC/Media/inboth.wav", "pcm_s16le")
+wav(R .. "/songC/Media/asvideo.wav", "pcm_s16le")
+wav(R .. "/songC/Media/cafe\u{301}.wav", "pcm_s16le")          -- e + combining accent on disk
+wav(R .. "/songC/Media/spare.wav", "pcm_s16le")
+wav(R .. "/songC/Mixes/final.wav", "pcm_s16le")
+sh("/bin/ln -s '" .. R .. "/songC/Media' '" .. R .. "/songC/Link'")
+wav(R .. "/songC/Media/linked.wav", "pcm_s16le")
+local function b64(s)
+    w(R .. "/b", s)
+    local p = io.popen("/usr/bin/base64 -i '" .. R .. "/b'"); local t = p:read("a"):gsub("%s", ""); p:close(); os.remove(R .. "/b")
+    return t
+end
+local wide = ("C:\\smp\\"):gsub(".", "%0\0") .. "\x27\x59\x13\x9f" .. (".wav\0"):gsub(".", "%0\0")       -- 大鼓.wav, UTF-16
+local c = rpp({ { "WAVE", "Media/used.wav" }, { "WAVE", "Media/inboth.wav" }, { "WAVE", "Media/caf\u{e9}.wav" },
+    { "WAVE", "Media/asvideo.wav" }, { "VIDEO", "Media/asvideo.wav" }, { "WAVE", "Link/linked.wav" } })
+c = c:gsub('\r\n  <TRACK', '\r\n  RENDER_FILE "Mixes/final.wav"\r\n  <TRACK\r\n    <VST "Sampler"\r\n      '
+    .. b64("xx/old/place/kick.wav\0yy/old/inboth.wav\0") .. "\r\n    >\r\n    <VST \"Wide\"\r\n      " .. b64(wide) .. "\r\n    >", 1)
+w(R .. "/songC/songC.rpp", c)
 w(R .. "/冷歌/冷歌.rpp", rpp({ { "WAVE", "Media/z.wav" } }))
 
 local function scan()
     local s = C.new_scan(R, { locks = { "冷" } })
     local n = 0
-    while not C.step(s, 0.01) do n = n + 1; assert(n < 10000) end
+    while not C.step(s, 0.01) do n = n + 1; assert(n < 10000); if s.waiting then os.execute("sleep 0.01") end end
     assert(not s.err, s.err)
     return s
 end
@@ -62,6 +84,17 @@ assert(#A.concerns.cross >= 1 and #A.concerns.byname == 1 and #A.concerns.shared
 assert(#A.concerns.missing == 1, "none.mp3 missing")
 assert(#B.concerns.missing == 1 and not items(B)["unused2.wav"].checked, "songB ghost")
 assert(Z.locked and items(Z)["z.wav"].checked == false, "locked env")
+local ic = items(env(s, "songC"))
+assert(ic["used.wav"].kind == "wav" and ic["used.wav"].checked, "plain use is converted")
+assert(not ic["kick.wav"] and not ic["大鼓.wav"], "audio only an FX loads is left alone")
+assert(not ic["inboth.wav"], "used on a track and by an FX: not converted")
+assert(not ic["asvideo.wav"], "also used as another source type: not converted")
+assert(ic["cafe\u{301}.wav"].kind == "wav", "same name, composed differently: used, not unused")
+assert(ic["linked.wav"].kind == "wav", "used through a link: used, not unused")
+assert(ic["spare.wav"].kind == "unused" and ic["spare.wav"].checked)
+assert(ic["final.wav"].kind == "unused" and not ic["final.wav"].checked, "render folder isn't ticked")
+assert(#env(s, "songC").concerns.fx == 3)
+assert(C.lock_match("冷", "冷歌") and C.lock_match("=冷歌", "冷歌") and not C.lock_match("=冷歌", "冷歌 2"), "locks")
 print("scan ok")
 
 -- convert ------------------------------------------------------------------
@@ -86,15 +119,25 @@ for _, r in ipairs(res) do
     map[r.src:lower()] = { new = r.dst, tag = r.dst:match("%.flac$") and "FLAC" or "WAVPACK" }
 end
 assert(byext["a.wav"] == "flac" and byext["c.wav"] == "flac" and byext["f32.wav"] == "wv", "format choice")
-C.cleanup_convert(h)
+C.cleanup(h)
 print("convert ok")
 
 -- rewrite ------------------------------------------------------------------
 local key = {}
 for k, v in pairs(map) do key[k] = v end
+assert(not C.rewrite_rpp(s, s.rpps[1], key), "no backup, no rewrite")
+local paths = {}
+for _, r in ipairs(s.rpps) do if r.envobj == A then paths[#paths + 1] = r.path; sh("/usr/bin/touch -t 202001020304 '" .. r.path .. "'") end end
+local bh = C.start_backup(paths)
+while not C.finished(bh) do os.execute("sleep 0.02") end
 for _, r in ipairs(s.rpps) do
-    if r.envobj == A then assert(C.rewrite_rpp(s, r, key)) end
+    if r.envobj == A then
+        local n, kept = C.rewrite_rpp(s, r, key, bh.bak[r.path])
+        assert(n and next(kept) == nil, kept)
+        sh("[ $(/usr/bin/stat -f %Sm -t %Y%m%d '" .. r.path .. "') = 20200102 ]")      -- date kept
+    end
 end
+C.cleanup(bh)
 local function read(p) local f = io.open(p, "rb"); local t = f:read("a"); f:close(); return t end
 local v1 = read(R .. "/songA/songA_v1/songA_v1.RPP")
 local v2 = read(R .. "/songA/songA_v2/songA_v2.RPP")
@@ -131,8 +174,6 @@ assert(its[2].checked and its[3].checked and its[5].checked and not its[1].check
 assert(C.range_select(its, its[5], its[3], false), "reversed range")
 assert(its[2].checked and not its[3].checked and not its[5].checked)
 assert(not C.range_select(its, its[1], {}, true), "unknown box")
-C.select_only(its, its[4])
-assert(its[4].checked and not its[2].checked and not its[6].checked)
 local seen = {}
 local tick = { { n = 1 }, { n = 2 }, { n = 3 }, { n = 4 } }
 assert(C.range_select(tick, tick[3], tick[1], "on", function(k, v) seen[#seen + 1] = k.n .. v end))
