@@ -1553,66 +1553,74 @@
       </version>
     </reapack>
     <reapack name="Lyx_Tuner.lua" type="script" desc="Lyx_Tuner">
-      <version name="2026.12.21.1833" author="Lyx" time="2026-12-21T18:33:00Z">
-        <changelog><![CDATA[[Fix] The transport no longer stays blocked if an error happens while the tuner closes]]></changelog>
-        <source file="../Lyx Tuner/Lyx_Tuner toggle.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Lyx%20Tuner/Lyx_Tuner%20toggle.lua</source>
-        <source main="main" file="../Lyx Tuner/Lyx_Tuner.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Lyx%20Tuner/Lyx_Tuner.lua</source>
+      <version name="2026.12.30.0528" author="Lyx" time="2026-12-30T05:28:29Z">
+        <changelog><![CDATA[[Improve] The tuner now lives in the monitoring FX chain instead of a hidden track: track order, numbering and undo are left alone, and it stays on across every project
+[Improve] Projects are no longer marked as modified by the tuner
+[Improve] Inputs can be ticked in any combination, however far apart
+[Fix] Hidden tracks left in older projects are removed without breaking the folder above them]]></changelog>
+        <source file="../Lyx Tuner/Lyx_Tuner toggle.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bad32c928c6f9100db8809149476b2d86b5aba4/Lyx%20Tuner/Lyx_Tuner%20toggle.lua</source>
+        <source main="main" file="../Lyx Tuner/Lyx_Tuner.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7bad32c928c6f9100db8809149476b2d86b5aba4/Lyx%20Tuner/Lyx_Tuner.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Project slimmer.lua" type="script" desc="Lyx_Project slimmer">
-      <version name="2026.12.21.1833" author="Lyx" time="2026-12-21T18:33:00Z">
-        <changelog><![CDATA[[New] Slim down finished project folders: unused audio and big videos go to the Trash, WAV becomes verified FLAC]]></changelog>
-        <source main="main" file="../Project Slimmer/Lyx_Project slimmer.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Project%20Slimmer/Lyx_Project%20slimmer.lua</source>
-        <source file="../Project Slimmer/slimmer_core.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Project%20Slimmer/slimmer_core.lua</source>
+      <version name="2026.12.30.0528" author="Lyx" time="2026-12-30T05:28:29Z">
+        <changelog><![CDATA[[New] Tick or untick a whole kind at once (video, unused, WAV, undo, backup); drag across to set several
+[New] Right-click a file or folder to show it in Finder
+[New] Scans can be cancelled
+[Improve] Scanning runs in the background and is about twice as fast; a rescan is faster still
+[Improve] Converting is faster: more files at once, and each WAV is read once instead of twice
+[Improve] Projects keep their date, permissions and Finder tags when they are updated
+[Fix] Audio loaded by an FX (samplers, reverbs) is recognised and left alone
+[Fix] Files whose accented names are stored differently on disk are no longer taken for unused
+[Fix] A WAV that one project uses in a way that can't be updated is no longer converted
+[Fix] Files in the project's render folder are not ticked by default
+[Fix] Locking a folder no longer locks others whose name contains it
+[Fix] Missing ffmpeg is reported before starting
+[Fix] Closing the window while converting stops the conversion and removes its files
+[Fix] Files on other disks are never copied into the Trash of the system disk]]></changelog>
+        <source main="main" file="../Project Slimmer/Lyx_Project slimmer.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7f4aa30b010538220943d43fb555635b5c46a590/Project%20Slimmer/Lyx_Project%20slimmer.lua</source>
+        <source file="../Project Slimmer/slimmer_core.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7f4aa30b010538220943d43fb555635b5c46a590/Project%20Slimmer/slimmer_core.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Realive.lua" type="script" desc="Lyx_Realive">
-      <version name="2026.12.21.1833" author="Lyx" time="2026-12-21T18:33:00Z">
-        <changelog><![CDATA[[New] Sample-accurate Auto-Go: chained cues, groups, loops, fades, pre-/post-waits and changed rates start exactly on time, independent of the buffer size
-[New] Automation curves work again: Opt + drag a segment to bend it
-[Fix] Trimmed cues end exactly at the trim point; no gap or overlap between chained cues and loop rounds
-[Fix] A cue with a changed rate and a trimmed start played from the wrong position
-[Fix] Changing the rate during playback no longer makes the sound jump
-[Fix] Switching a wait or fade from Time to BPM now moves it onto the beat shown
-[Fix] A FADE cue always takes its full time, also when its target ends earlier
-[Fix] Safe mode after a quick Opt + click on an automation segment, or when the cue changed during a drag
-[Fix] Errors when the window is resized or scaled very small
-[Improve] Much lighter with long cue lists: only visible rows are drawn
-[Improve] macOS: Chinese / Japanese input works in every text field (cue names, spacers, notes, show and theme names, output aliases, MIDI item names)
-[Improve] The mouse wheel speed setting now applies to every drop-down list, menu and window
-[Improve] Shift + wheel over a fully zoomed-out waveform scrolls the edit panel sideways
-[Improve] Plug-in automation stays inside the plug-in's own range and is sent only when it changes
-[Improve] After a window error, panels close first so the cue list and GO stay available]]></changelog>
-        <source main="main" file="../Realive/Lyx_Realive.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/Lyx_Realive.lua</source>
-        <source file="../Realive/font/Inconsolata-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/font/Inconsolata-Regular.ttf</source>
-        <source file="../Realive/font/Inconsolata_Condensed-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/font/Inconsolata_Condensed-Regular.ttf</source>
-        <source file="../Realive/font/Inconsolata_SemiCondensed-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/font/Inconsolata_SemiCondensed-Regular.ttf</source>
-        <source file="../Realive/font/Leland.otf">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/font/Leland.otf</source>
-        <source file="../Realive/font/LelandText.otf">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/font/LelandText.otf</source>
-        <source file="../Realive/src/_Lyx_DragToggle.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/_Lyx_DragToggle.lua</source>
-        <source file="../Realive/src/ahead.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ahead.lua</source>
-        <source file="../Realive/src/cleanup.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/cleanup.lua</source>
-        <source file="../Realive/src/config.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/config.lua</source>
-        <source file="../Realive/src/cue.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/cue.lua</source>
-        <source file="../Realive/src/engine.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/engine.lua</source>
-        <source file="../Realive/src/envelope.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/envelope.lua</source>
-        <source file="../Realive/src/io.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/io.lua</source>
-        <source file="../Realive/src/keys.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/keys.lua</source>
-        <source file="../Realive/src/midi.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/midi.lua</source>
-        <source file="../Realive/src/midi_editor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/midi_editor.lua</source>
-        <source file="../Realive/src/state.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/state.lua</source>
-        <source file="../Realive/src/ui_bars.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_bars.lua</source>
-        <source file="../Realive/src/ui_edit.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_edit.lua</source>
-        <source file="../Realive/src/ui_edit_basic.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_edit_basic.lua</source>
-        <source file="../Realive/src/ui_edit_meter.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_edit_meter.lua</source>
-        <source file="../Realive/src/ui_edit_note.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_edit_note.lua</source>
-        <source file="../Realive/src/ui_edit_route.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_edit_route.lua</source>
-        <source file="../Realive/src/ui_edit_waveform.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_edit_waveform.lua</source>
-        <source file="../Realive/src/ui_interact.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_interact.lua</source>
-        <source file="../Realive/src/ui_popups.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_popups.lua</source>
-        <source file="../Realive/src/ui_table.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/ui_table.lua</source>
-        <source file="../Realive/src/waveform.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/src/waveform.lua</source>
-        <source file="../Realive/tools/notes_dialog.js">https://github.com/Lyx-1994/Lyx-Scripts/raw/2f57c3570ed8f8605528d9d40addfbd0106ac76b/Realive/tools/notes_dialog.js</source>
+      <version name="2026.12.30.0528" author="Lyx" time="2026-12-30T05:28:29Z">
+        <changelog><![CDATA[[New] Shortcuts window ("?" in the toolbar or Shift+/): click a command and press a key, right-click for the default
+[New] Copy, Cut, Paste, Undo, Redo, Select All, Reset Show and Zoom can be rebound too
+[Improve] Mouse wheel settings moved into the Shortcuts window; every change is saved at once
+[Improve] Button tooltips show the current shortcut
+[Fix] Custom shortcuts with Cmd (Ctrl on Windows) never fired
+[Fix] Opt + Up / Down in the MIDI editor also changed the selected cue
+[Fix] The Preferences button reopened the window instead of closing it]]></changelog>
+        <source main="main" file="../Realive/Lyx_Realive.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/Lyx_Realive.lua</source>
+        <source file="../Realive/font/Inconsolata-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/font/Inconsolata-Regular.ttf</source>
+        <source file="../Realive/font/Inconsolata_Condensed-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/font/Inconsolata_Condensed-Regular.ttf</source>
+        <source file="../Realive/font/Inconsolata_SemiCondensed-Regular.ttf">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/font/Inconsolata_SemiCondensed-Regular.ttf</source>
+        <source file="../Realive/font/Leland.otf">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/font/Leland.otf</source>
+        <source file="../Realive/font/LelandText.otf">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/font/LelandText.otf</source>
+        <source file="../Realive/src/_Lyx_DragToggle.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/_Lyx_DragToggle.lua</source>
+        <source file="../Realive/src/ahead.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ahead.lua</source>
+        <source file="../Realive/src/cleanup.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/cleanup.lua</source>
+        <source file="../Realive/src/config.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/config.lua</source>
+        <source file="../Realive/src/cue.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/cue.lua</source>
+        <source file="../Realive/src/engine.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/engine.lua</source>
+        <source file="../Realive/src/envelope.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/envelope.lua</source>
+        <source file="../Realive/src/io.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/io.lua</source>
+        <source file="../Realive/src/keys.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/keys.lua</source>
+        <source file="../Realive/src/midi.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/midi.lua</source>
+        <source file="../Realive/src/midi_editor.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/midi_editor.lua</source>
+        <source file="../Realive/src/state.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/state.lua</source>
+        <source file="../Realive/src/ui_bars.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_bars.lua</source>
+        <source file="../Realive/src/ui_edit.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_edit.lua</source>
+        <source file="../Realive/src/ui_edit_basic.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_edit_basic.lua</source>
+        <source file="../Realive/src/ui_edit_meter.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_edit_meter.lua</source>
+        <source file="../Realive/src/ui_edit_note.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_edit_note.lua</source>
+        <source file="../Realive/src/ui_edit_route.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_edit_route.lua</source>
+        <source file="../Realive/src/ui_edit_waveform.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_edit_waveform.lua</source>
+        <source file="../Realive/src/ui_interact.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_interact.lua</source>
+        <source file="../Realive/src/ui_popups.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_popups.lua</source>
+        <source file="../Realive/src/ui_table.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/ui_table.lua</source>
+        <source file="../Realive/src/waveform.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/src/waveform.lua</source>
+        <source file="../Realive/tools/notes_dialog.js">https://github.com/Lyx-1994/Lyx-Scripts/raw/26145276a4a97caae75c698fe20264a13db12339/Realive/tools/notes_dialog.js</source>
       </version>
     </reapack>
     <reapack name="Lyx_Theme Layout Modifier.lua" type="script" desc="Lyx_Theme Layout Modifier">
