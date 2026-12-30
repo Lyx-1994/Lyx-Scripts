@@ -1,27 +1,19 @@
 -- ==========================================================================
--- Realive v0.96 - QLab-style Show Controller for REAPER
+-- Realive v0.97 - QLab-style Show Controller for REAPER
 -- CF_Preview Engine + ReaImGui + Lyx + Claude(<< YOU ARE AWESOME)
 -- ==========================================================================
 --[[
 @changelog
-  [New] Sample-accurate Auto-Go: chained cues, groups, loops, fades, pre-/post-waits and changed rates start exactly on time, independent of the buffer size
-  [New] Automation curves work again: Opt + drag a segment to bend it
-  [Fix] Trimmed cues end exactly at the trim point; no gap or overlap between chained cues and loop rounds
-  [Fix] A cue with a changed rate and a trimmed start played from the wrong position
-  [Fix] Changing the rate during playback no longer makes the sound jump
-  [Fix] Switching a wait or fade from Time to BPM now moves it onto the beat shown
-  [Fix] A FADE cue always takes its full time, also when its target ends earlier
-  [Fix] Safe mode after a quick Opt + click on an automation segment, or when the cue changed during a drag
-  [Fix] Errors when the window is resized or scaled very small
-  [Improve] Much lighter with long cue lists: only visible rows are drawn
-  [Improve] macOS: Chinese / Japanese input works in every text field (cue names, spacers, notes, show and theme names, output aliases, MIDI item names)
-  [Improve] The mouse wheel speed setting now applies to every drop-down list, menu and window
-  [Improve] Shift + wheel over a fully zoomed-out waveform scrolls the edit panel sideways
-  [Improve] Plug-in automation stays inside the plug-in's own range and is sent only when it changes
-  [Improve] After a window error, panels close first so the cue list and GO stay available
+  [New] Shortcuts window ("?" in the toolbar or Shift+/): click a command and press a key, right-click for the default
+  [New] Copy, Cut, Paste, Undo, Redo, Select All, Reset Show and Zoom can be rebound too
+  [Improve] Mouse wheel settings moved into the Shortcuts window; every change is saved at once
+  [Improve] Button tooltips show the current shortcut
+  [Fix] Custom shortcuts with Cmd (Ctrl on Windows) never fired
+  [Fix] Opt + Up / Down in the MIDI editor also changed the selected cue
+  [Fix] The Preferences button reopened the window instead of closing it
 ]]
 
-version = 0.96
+version = 0.97
 
 ---------------------------------------------------------------------
 -- DE-BUG
@@ -274,7 +266,7 @@ local function ui_frame()
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding(), 6, 6)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_GrabMinSize(), FUNC.sz(FADER_KNOB_H))  -- 橫向滑桿把手跟 fader / trim 同寬 -- slider grab as slim as fader / trim
 
-  local modal_open = popup.settings or popup.save or popup.load or popup.reset_mode
+  local modal_open = popup.settings or popup.shortcuts or popup.save or popup.load or popup.reset_mode
   ImGui.PushFont(ctx, FONT, FUNC.sz(15))
   ImGui.SetNextWindowSize(ctx, FUNC.sz(1200), FUNC.sz(660), ImGui.Cond_FirstUseEver())
   local window_flags = ImGui.WindowFlags_NoScrollbar() | ImGui.WindowFlags_NoScrollWithMouse()
@@ -317,7 +309,8 @@ local function ui_frame()
   if vis then
     -- 展開時標題列居中覆蓋 -- centered title overlay when expanded
     local wx, wy = ImGui.GetWindowPos(ctx)
-    local ww, _ = ImGui.GetWindowSize(ctx)
+    local ww, wh = ImGui.GetWindowSize(ctx)
+    tbl.win_cx, tbl.win_cy = wx + ww / 2, wy + wh / 2  -- 彈出視窗置中用 -- popups are centered on it
     local title_dl = ImGui.GetForegroundDrawList(ctx)
     local tc_tw, tc_th = ImGui.CalcTextSize(ctx, title_center_text, 0, 0)
     local tc_x = wx + (ww - tc_tw) * 0.5
@@ -400,7 +393,7 @@ local function ui_frame()
     FUNC.draw_bottom()
     ImGui.End(ctx)
   end
-  FUNC.draw_settings(); FUNC.draw_output_maps(); FUNC.draw_save_popup(); FUNC.draw_load_popup(); FUNC.draw_trim(); FUNC.draw_fade_edit(); FUNC.draw_alerts(); FUNC.draw_sel_paste_popup()
+  FUNC.draw_settings(); FUNC.draw_shortcuts(); FUNC.draw_output_maps(); FUNC.draw_save_popup(); FUNC.draw_load_popup(); FUNC.draw_trim(); FUNC.draw_fade_edit(); FUNC.draw_alerts(); FUNC.draw_sel_paste_popup()
 
   ImGui.PopFont(ctx); ImGui.PopStyleVar(ctx, 11); ImGui.PopStyleColor(ctx, #STYLE_COLS)
   return op

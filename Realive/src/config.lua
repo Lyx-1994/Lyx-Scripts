@@ -430,50 +430,150 @@ NOTE_DEFAULT_IDX = 6  -- Quarter note
 ---------------------------------------------------------------------
 -- SHORTCUT SYSTEM
 ---------------------------------------------------------------------
+-- 所有可自訂的指令（同一類要排在一起，視窗照這個順序分塊）；rep = 按住會連續觸發
+-- every command that can be rebound (keep a category together: the window draws blocks in this order); rep = repeats while held
 SC_DEFS = {
-  -- Transport
-  {id="go",        name="GO",            def="Space",  cat="Transport"},
-  {id="go_alt",    name="GO (Alt)",      def="None",   cat="Transport"},  -- 第二GO快速鍵 -- alternative GO key
-  {id="panic_alt", name="Panic (Alt)",   def="None",   cat="Transport"},  -- 第二Panic快速鍵(Esc鎖死) -- alternative Panic key
-  {id="preview",   name="Preview",       def="V",      cat="Transport"},
-  {id="kill_sel",  name="Kill Selected", def="S",      cat="Transport"},
-  -- Add Cue
-  {id="add_play",  name="Add Play",      def="Shift+A", cat="Add Cue"},
-  {id="add_stop",  name="Add Stop",      def="Shift+S", cat="Add Cue"},
-  {id="add_pause", name="Add Pause",     def="Shift+P", cat="Add Cue"},
-  {id="add_fade",  name="Add Fade",      def="Shift+F", cat="Add Cue"},
-  -- Groups
-  {id="group",     name="Group/Ungroup", def="G",      cat="Groups"},  -- toggle group/ungroup合併
-  {id="fold",      name="Fold/Unfold",   def="H",      cat="Groups"},
-  -- Zoom
-  {id="zoom_in",   name="Zoom In (+5%)",  def="None",  cat="View"},  -- 預設無鍵(Cmd+=由hardcode處理)
-  {id="zoom_out",  name="Zoom Out (-5%)", def="None",  cat="View"},
-  -- Field Edit (快捷鍵編輯欄位)
-  {id="edit_vol",      name="Edit Volume",    def="Shift+V",  cat="Fields"},
-  {id="edit_prewait",  name="Edit Pre-Wait",  def="I",        cat="Fields"},  -- 預設改i
-  {id="edit_postwait", name="Edit Post-Wait", def="O",        cat="Fields"},  -- 預設改o
-  {id="edit_fadetime", name="Edit Fade Time", def="D",        cat="Fields"},
-  {id="edit_cue_num",  name="Edit Cue Number",def="C",        cat="Fields"},  -- 新增：按c編輯cue number
-  {id="tog_autogo",    name="Toggle Auto-Go", def="A",        cat="Fields"},
-  {id="tog_kill",      name="Cycle Kill",   def="X",        cat="Fields"},
-  {id="tog_loop",      name="Toggle Loop",    def="L",        cat="Fields"},
-  {id="tog_edit",      name="Toggle Edit Panel",def="E",      cat="View"},  -- 新增：按e開關edit panel
-  {id="reset_cols",    name="Reset Columns",   def="Ctrl+Shift+R", cat="View"},  -- 欄位重置模式 -- column reset mode
+  {id="go",            name="GO",                def="Space",       cat="Transport"},
+  {id="go_alt",        name="GO (Alt)",          def="None",        cat="Transport"},  -- 第二GO快速鍵 -- alternative GO key
+  {id="panic_alt",     name="Panic (Alt)",       def="None",        cat="Transport"},  -- 第二Panic快速鍵(Esc鎖死) -- alternative Panic key
+  {id="preview",       name="Preview",           def="V",           cat="Transport"},
+  {id="kill_sel",      name="Kill Selected",     def="S",           cat="Transport"},
+  {id="reset_show",    name="Reset Show",        def="Cmd+R",       cat="Transport"},
+  {id="add_play",      name="Add Play",          def="Shift+A",     cat="Add Cue"},
+  {id="add_stop",      name="Add Stop",          def="Shift+S",     cat="Add Cue"},
+  {id="add_pause",     name="Add Pause",         def="Shift+P",     cat="Add Cue"},
+  {id="add_fade",      name="Add Fade",          def="Shift+F",     cat="Add Cue"},
+  {id="undo",          name="Undo",              def="Cmd+Z",       cat="Edit", rep=true},
+  {id="redo",          name="Redo",              def="Cmd+Shift+Z", cat="Edit", rep=true},
+  {id="copy",          name="Copy",              def="Cmd+C",       cat="Edit"},
+  {id="cut",           name="Cut",               def="Cmd+X",       cat="Edit"},
+  {id="paste",         name="Paste",             def="Cmd+V",       cat="Edit"},
+  {id="sel_paste",     name="Selective Paste",   def="Cmd+Shift+V", cat="Edit"},
+  {id="sel_all",       name="Select All",        def="Cmd+A",       cat="Edit"},
+  {id="group",         name="Group / Ungroup",   def="G",           cat="Groups"},  -- toggle group/ungroup合併
+  {id="fold",          name="Fold / Unfold",     def="H",           cat="Groups"},
+  {id="zoom_in",       name="Zoom In",           def="Cmd+Equal",   cat="View", rep=true},
+  {id="zoom_out",      name="Zoom Out",          def="Cmd+Minus",   cat="View", rep=true},
+  {id="tog_edit",      name="Toggle Edit Panel", def="E",           cat="View"},
+  {id="reset_cols",    name="Reset Columns",     def="Ctrl+Shift+R", cat="View"},  -- 欄位重置模式 -- column reset mode
+  {id="shortcuts",     name="Shortcuts",         def="Shift+Slash", cat="View"},
+  {id="edit_cue_num",  name="Edit Cue Number",   def="C",           cat="Fields"},
+  {id="edit_vol",      name="Edit Volume",       def="Shift+V",     cat="Fields"},
+  {id="edit_prewait",  name="Edit Pre-Wait",     def="I",           cat="Fields"},
+  {id="edit_postwait", name="Edit Post-Wait",    def="O",           cat="Fields"},
+  {id="edit_fadetime", name="Edit Fade Time",    def="D",           cat="Fields"},
+  {id="tog_autogo",    name="Toggle Auto-Go",    def="A",           cat="Fields"},
+  {id="tog_kill",      name="Cycle Kill",        def="X",           cat="Fields"},
+  {id="tog_loop",      name="Toggle Loop",       def="L",           cat="Fields"},
 }
-scut = {}  -- id -> key string
+scut = {}  -- id -> key string，例 "Cmd+Shift+V"；"None" = 沒有按鍵 -- "None" = no key
 for _,d in ipairs(SC_DEFS) do scut[d.id] = d.def end
 
+-- 按鍵表 -- key tables
+KEY_IDS = {}      -- 名稱 -> ImGui key id -- name -> ImGui key id
+KEY_REVERSE = {}  -- ImGui key id -> 名稱 -- ImGui key id -> name
+scut_listen = nil  -- 正在等按鍵的指令 id -- id of the command waiting for a key
+hotkey_listen = false  -- 正在監聽hotkey指定 -- listening for hotkey assignment
+for k in ("Space Enter Tab Home End PageUp PageDown Equal Minus Comma Period Slash Semicolon Apostrophe LeftBracket RightBracket Backslash GraveAccent "
+  .. "0 1 2 3 4 5 6 7 8 9 A B C D E F G H I J K L M N O P Q R S T U V W X Y Z F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12"):gmatch("%S+") do
+  local kid = ImGui["Key_"..k]()
+  KEY_IDS[k] = kid; KEY_REVERSE[kid] = k
+end
+-- 修飾鍵：存檔名稱（順序固定）、ImGui、Mac 符號、Windows／Linux 文字。ImGui 的 Ctrl 在 Mac 上是 Cmd
+-- modifiers: stored name (fixed order), ImGui flag, Mac symbol, Windows / Linux text. ImGui's Ctrl is Cmd on a Mac
+local SC_MODS = {
+  {"Cmd",   ImGui.Mod_Ctrl(),  "⌘", "Ctrl+"},
+  {"Ctrl",  ImGui.Mod_Super(), "⌃", "Win+"},
+  {"Alt",   ImGui.Mod_Alt(),   "⌥", "Alt+"},
+  {"Shift", ImGui.Mod_Shift(), "⇧", "Shift+"},
+}
+local SC_GLYPH = {Equal="=", Minus="−", Comma=",", Period=".", Slash="/", Semicolon=";", Apostrophe="'",
+  LeftBracket="[", RightBracket="]", Backslash="\\", GraveAccent="`", PageUp="Page Up", PageDown="Page Down"}
+FUNC.is_mac = (reaper.GetOS() or ""):find("[Oo][Ss]") ~= nil
+
+-- "Cmd+Shift+Z" → ⇧⌘Z（Mac）／Ctrl+Shift+Z -- how a key is shown
+function FUNC.sc_label(k)
+  if k == "None" then return "—" end
+  local has = {}
+  for m in k:gmatch("([^+]+)%+") do has[m] = true end
+  local out = ""
+  for _, i in ipairs(FUNC.is_mac and {2, 3, 4, 1} or {1, 2, 3, 4}) do
+    local m = SC_MODS[i]
+    if has[m[1]] then out = out .. (FUNC.is_mac and m[3] or m[4]) end
+  end
+  local key = k:match("[^+]*$")  -- 只有修飾鍵（"Shift+"）時是空字串 -- empty for a bare modifier ("Shift+")
+  return out .. (SC_GLYPH[key] or key)
+end
+-- 提示文字帶上目前的按鍵 -- tooltip text with the current key
+function FUNC.sc_tip(text, id) return scut[id] == "None" and text or text .. " (" .. FUNC.sc_label(scut[id]) .. ")" end
+
+-- 按鍵字串先拆好，每幀比對時不用再處理文字 -- parsed once, so the per-frame check does no string work
+local sc_keys = {}
+local function sc_parse()
+  for _, d in ipairs(SC_DEFS) do
+    local mods = 0
+    for _, m in ipairs(SC_MODS) do if scut[d.id]:find(m[1].."+", 1, true) then mods = mods | m[2] end end
+    local kid = KEY_IDS[scut[d.id]:match("[^+]+$")]
+    sc_keys[d.id] = kid and {kid=kid, mods=mods, rep=d.rep or false}
+  end
+end
+
+-- 存檔開頭的 v=2：這一版起 Copy／Undo／Zoom 等以前寫死的按鍵也在清單裡
+-- v=2 in front: since this version the keys that used to be hard-coded (Copy, Undo, Zoom...) are in the list too
+function FUNC.save_shortcuts()
+  local p = {"v=2"}; for _,d in ipairs(SC_DEFS) do p[#p+1] = d.id.."="..scut[d.id] end
+  reaper.SetExtState(EXT.PREFS, "shortcuts", table.concat(p, ";"), true)  -- persist=true -- persist across reboots
+  sc_parse()
+end
 function FUNC.load_shortcuts()
   -- 優先讀全域persist，fallback到舊的ProjExtState -- prefer global persist, fallback to legacy
   local d = reaper.GetExtState(EXT.PREFS, "shortcuts")
   if d == "" then _,d = reaper.GetProjExtState(0, EXT.PREFS, "shortcuts") end
-  if d and d ~= "" then for k,v in d:gmatch("([%w_]+)=([^;]+)") do scut[k] = v end end
-end
-function FUNC.save_shortcuts()
-  local p = {}; for _,d in ipairs(SC_DEFS) do p[#p+1] = d.id.."="..scut[d.id] end
-  reaper.SetExtState(EXT.PREFS, "shortcuts", table.concat(p, ";"), true)  -- persist=true -- persist across reboots
+  d = d or ""
+  for k,v in d:gmatch("([%w_]+)=([^;]+)") do if scut[k] then scut[k] = v end end
+  if d ~= "" and not d:find("^v=") then
+    -- 舊存檔：照以前實際的行為搬過來。寫死的按鍵一直是贏的那個，只有 Reset Columns 排在它前面
+    -- older data: keep what really happened. The hard-coded key always won, only Reset Columns came before it
+    for _, h in ipairs(SC_DEFS) do
+      if ("|undo|redo|copy|cut|paste|sel_paste|sel_all|reset_show|zoom_in|zoom_out|"):find("|"..h.id.."|", 1, true) then
+        if scut[h.id] == "None" then scut[h.id] = h.def end
+        for _, o in ipairs(SC_DEFS) do
+          if o.id ~= h.id and scut[o.id] == scut[h.id] then scut[o.id == "reset_cols" and h.id or o.id] = "None" end
+        end
+      end
+    end
+  end
+  sc_parse()
 end
 FUNC.load_shortcuts()
+
+-- 指定按鍵：原本用這個鍵的指令讓出來，改了立刻存 -- assign a key: the command that had it gives it up; saved at once
+function FUNC.sc_bind(id, key)
+  if key ~= "None" then
+    for _, d in ipairs(SC_DEFS) do if d.id ~= id and scut[d.id] == key then scut[d.id] = "None" end end
+  end
+  scut[id] = key
+  FUNC.save_shortcuts()
+end
+
+-- 剛按下的鍵（含修飾鍵），例 "Cmd+Shift+V" -- the key just pressed with its modifiers
+function FUNC.detect_keypress()
+  for kid, name in pairs(KEY_REVERSE) do
+    if ImGui.IsKeyPressed(ctx, kid, false) then
+      local held, out = ImGui.GetKeyMods(ctx), ""
+      for _, m in ipairs(SC_MODS) do if held & m[2] ~= 0 then out = out .. m[1] .. "+" end end
+      return out .. name
+    end
+  end
+end
+
+-- 指令的按鍵是否剛按下；修飾鍵要完全相符 -- was the command's key just pressed; modifiers must match exactly
+function FUNC.sc_check(id)
+  local k = sc_keys[id]
+  -- rep=false：不吃按鍵自動重複，按住 Space 不會連續 GO，按住切換鍵不會來回閃
+  -- rep=false: ignore key auto-repeat: holding Space must not GO repeatedly, holding a toggle key must not flicker
+  return k and ImGui.IsKeyPressed(ctx, k.kid, k.rep) and ImGui.GetKeyMods(ctx) == k.mods or false
+end
 
 ---------------------------------------------------------------------
 -- WAVEFORM WHEEL SETTINGS -- 波形滾輪設定（modifier組合+reverse）
@@ -514,50 +614,6 @@ FUNC.load_wf_wheel()
 -- 取得modifier組合的key string（用於衝突偵測）-- get modifier combo key for conflict detection
 function FUNC.wf_wheel_key(w) return (w.shift and "S" or "")..(w.ctrl and "C" or "")..(w.alt and "A" or "") end
 
--- Key name tables + reverse lookup for keyboard listening
-KEY_NAMES = {}
-KEY_IDS = {}
-KEY_REVERSE = {}  -- ImGui key id -> base name (不含modifier)，用於鍵盤監聽
-scut_listen = nil  -- 正在監聯的shortcut id (nil=沒在監聽)
-hotkey_listen = false  -- 正在監聽hotkey指定 -- listening for hotkey assignment
-do
-  -- 基本鍵 -- base keys
-  local base_keys = {}
-  local function add(name, kid)
-    base_keys[#base_keys + 1] = {name=name, kid=kid}
-    KEY_REVERSE[kid] = name
-  end
-  add("Space", ImGui.Key_Space())
-  add("Enter", ImGui.Key_Enter())
-  add("Tab", ImGui.Key_Tab())
-  for i = 0, 9 do add(tostring(i), ImGui["Key_"..i]()) end
-  for l in ("A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z"):gmatch("[A-Z]") do
-    add(l, ImGui["Key_"..l]())
-  end
-  for i = 1, 12 do add("F"..i, ImGui["Key_F"..i]()) end
-  -- 建立 KEY_NAMES / KEY_IDS（僅base key）-- build tables (base keys only, modifiers handled dynamically)
-  for _, k in ipairs(base_keys) do
-    KEY_NAMES[#KEY_NAMES + 1] = k.name
-    KEY_IDS[k.name] = k.kid
-  end
-end
-
--- 鍵盤監聯：偵測按下的鍵+所有modifier組合，如 "Cmd+Shift+V" -- detect pressed key with all modifier combos
--- modifier順序固定：Cmd > Ctrl > Alt > Shift（方便比對）-- fixed order for consistent matching
-function FUNC.detect_keypress()
-  for kid, name in pairs(KEY_REVERSE) do
-    if ImGui.IsKeyPressed(ctx, kid) then
-      local prefix = ""
-      if ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl())  then prefix = prefix.."Cmd+" end    -- macOS: Cmd
-      if ImGui.IsKeyDown(ctx, ImGui.Mod_Super()) then prefix = prefix.."Ctrl+" end   -- macOS: Ctrl(physical)
-      if ImGui.IsKeyDown(ctx, ImGui.Mod_Alt())   then prefix = prefix.."Alt+" end    -- macOS: Option
-      if ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) then prefix = prefix.."Shift+" end
-      return prefix..name
-    end
-  end
-  return nil
-end
-
 -- 數字鍵判定(含numpad)：hotkey只接受0-9 -- digit detection for hotkey (including numpad)
 local DIGIT_KEYS = {}
 for i = 0, 9 do DIGIT_KEYS[tostring(i)] = true end
@@ -589,32 +645,7 @@ function FUNC.hotkey_check(hk)
   -- false = 按住不放不重複觸發 -- false = holding the key does not fire again
   local pressed = (kid and ImGui.IsKeyPressed(ctx, kid, false)) or (nkid and ImGui.IsKeyPressed(ctx, nkid, false))
   if not pressed then return false end
-  -- 不能同時按住Shift/Ctrl/Cmd，避免跟shortcut衝突 -- no modifiers to avoid shortcut conflicts
-  return not ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) and not ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl())
-end
-
-function FUNC.sc_check(id)
-  local b = scut[id]; if not b then return false end
-  -- 解析modifier+key：最後一個+後面是key，前面全是modifier -- parse: last segment = key, rest = modifiers
-  local parts = {}
-  for seg in b:gmatch("[^+]+") do parts[#parts+1] = seg end
-  if #parts == 0 then return false end
-  local key = parts[#parts]
-  local kid = KEY_IDS[key]
-  if not kid then return false end
-  -- false = 不吃按鍵自動重複：按住 Space 不會連續 GO，按住切換鍵不會來回閃
-  -- false = ignore key auto-repeat: holding Space must not GO repeatedly, holding a toggle key must not flicker
-  if not ImGui.IsKeyPressed(ctx, kid, false) then return false end
-  -- 建立要求的modifier集合 -- build required modifier set
-  local want = {}
-  for i = 1, #parts - 1 do want[parts[i]] = true end
-  -- 檢查每個modifier：要求的必須按住，不要求的必須放開 -- exact match: required held, others released
-  local function chk(name, imgui_mod)
-    local held = ImGui.IsKeyDown(ctx, imgui_mod)
-    if want[name] then return held else return not held end
-  end
-  return chk("Cmd", ImGui.Mod_Ctrl()) and chk("Ctrl", ImGui.Mod_Super())
-     and chk("Alt", ImGui.Mod_Alt()) and chk("Shift", ImGui.Mod_Shift())
+  return ImGui.GetKeyMods(ctx) == 0  -- 有按修飾鍵的歸 shortcut -- with a modifier it is a shortcut
 end
 
 ---------------------------------------------------------------------

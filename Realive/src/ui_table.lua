@@ -1808,7 +1808,7 @@ function FUNC.draw_cue_table()
 
   -- 全視窗dim遮罩：任一 popup 開啟皆覆蓋，alpha 緩升仿 ImGui ModalWindowDimBg 過渡
   -- full dim overlay with alpha fade-in matching ImGui's modal dim animation
-  local any_pop = popup.settings or popup.save or popup.load
+  local any_pop = popup.settings or popup.save or popup.load or popup.shortcuts
               or popup.output_maps or popup.trim or popup.fade_edit
               or popup.sel_paste
   -- 完整對齊 ImGui ModalWindowDimBg：色 (204,204,204,89)，alpha 用 LinearSweep（rate=6.0/sec）

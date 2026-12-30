@@ -6,7 +6,7 @@ local NOTES_DLG = (debug.getinfo(1, "S").source:match("@(.+[/\\])") or "") .. ".
 local TMP_IN, TMP_OUT = "/tmp/_realive_notes_in.txt", "/tmp/_realive_notes_out.txt"
 
 -- 這台能不能用原生輸入框（macOS）。不行的話呼叫端用 ImGui 輸入框 -- native text entry available (macOS)? If not, callers use an ImGui field
-FUNC.native_text = (reaper.GetOS() or ""):find("[Oo][Ss]") ~= nil
+FUNC.native_text = FUNC.is_mac
 
 -- 原生輸入框（tools/notes_dialog.js，中文輸入法正常）：蓋在 x1,y1–x2,y2（ImGui 座標）上。所有會打文字的欄位共用
 -- on_save(text, how)：存檔時呼叫；how = "ret"（Return）／"tab"／nil（點到別處）。取消就不呼叫

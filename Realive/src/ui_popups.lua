@@ -17,7 +17,7 @@ local function popup_enter_pressed()
 end
 
 ---------------------------------------------------------------------
--- 17. SETTINGS (unified: Colors + Settings + Shortcuts)
+-- 17. SETTINGS (General + Colors)
 ---------------------------------------------------------------------
 -- Color categories for categorized display -- 顏色分類定義
 local COL_CATS = {
@@ -57,9 +57,9 @@ local COL_CATS = {
 }
 
 function FUNC.draw_settings()
-  if not popup.settings then scut_listen = nil; return end
+  if not popup.settings then return end
 
-  -- 分頁式：Colors / General / Shortcuts，固定寬度 -- tabbed layout, fixed width
+  -- 分頁式：General / Colors，固定寬度 -- tabbed layout, fixed width
   local total_w = FUNC.sz(316)  -- 原 380，窄約 1/6 -- was 380, ~1/6 narrower
 
   ImGui.SetNextWindowSize(ctx, total_w, FUNC.sz(600), ImGui.Cond_Always())
@@ -88,13 +88,13 @@ function FUNC.draw_settings()
     local function save_close_btn(inset)
       -- Enter只在沒有輸入框活躍或剛結束編輯時觸發 -- Enter only when no input is active AND no input just committed
       local enter_ok = (ImGui.IsKeyPressed(ctx, ImGui.Key_Enter()) or ImGui.IsKeyPressed(ctx, ImGui.Key_KeypadEnter()))
-        and not ImGui.IsAnyItemActive(ctx) and not pref_notes_active and not scut_listen
+        and not ImGui.IsAnyItemActive(ctx) and not pref_notes_active
         and not pref_enter_consumed and not popup._cp_key
       if foot_btn("##pref_save", "Save & Close", "primary", inset) or enter_ok then
-        FUNC.save_prefs(); FUNC.save_shortcuts(); FUNC.save_wf_wheel()
+        FUNC.save_prefs()
         -- 儲存project notes -- save project notes
         reaper.SetProjExtState(0, EXT.SECTION, "ProjectNotes", project_notes or "")
-        popup.settings = false; scut_listen = nil
+        popup.settings = false
       end
     end
     local function reset_btn()
@@ -457,136 +457,6 @@ function FUNC.draw_settings()
       end
       ImGui.EndTabItem(ctx)
     end
-
-
-    -- ═══════════════ RIGHT: Shortcuts ═══════════════
-    if ImGui.BeginTabItem(ctx, "Shortcuts") then
-      if FUNC.begin_scroll("##pref_sc", -1, ch) then
-        -- 鍵盤監聽處理 -- keyboard listen mode: capture next keypress
-        if scut_listen then
-          if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape()) then
-            scut_listen = nil
-          else
-            local detected = FUNC.detect_keypress()
-            if detected then scut[scut_listen] = detected; scut_listen = nil end
-          end
-        end
-
-        -- Collect shortcut categories -- 收集分類
-        local cat_order = {}; local cat_items = {}
-        for _, sd in ipairs(SC_DEFS) do
-          if not cat_items[sd.cat] then cat_items[sd.cat] = {}; cat_order[#cat_order+1] = sd.cat end
-          cat_items[sd.cat][#cat_items[sd.cat]+1] = sd
-        end
-
-        local lbl_w = FUNC.sz(120)
-        local key_w = FUNC.sz(90)
-        local btn_w = FUNC.sz(22)
-
-        for sci, cat_name in ipairs(cat_order) do
-          if sci > 1 then ImGui.Dummy(ctx, 0, FUNC.sz(4)) end
-          ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.dim)
-          ImGui.Text(ctx, cat_name)
-          ImGui.PopStyleColor(ctx, 1)
-          ImGui.Separator(ctx)
-
-          for _, sd in ipairs(cat_items[cat_name]) do
-            ImGui.Text(ctx, "  "..sd.name)
-            ImGui.SameLine(ctx, lbl_w)
-
-            -- Key display (blink when listening) -- 快捷鍵顯示（監聽中閃爍）
-            local is_listening = (scut_listen == sd.id)
-            if is_listening then
-              local blink = math.floor(reaper.time_precise() * 3) % 2 == 0
-              ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg(), FUNC.rgba(60,50,20))
-              ImGui.PushStyleColor(ctx, ImGui.Col_Text(), blink and C.gold or FUNC.rgba(180,140,50))
-              ImGui.SetNextItemWidth(ctx, key_w)
-              ImGui.InputText(ctx, "##sk_"..sd.id, "Press key...", ImGui.InputTextFlags_ReadOnly())
-              ImGui.PopStyleColor(ctx, 2)
-            else
-              local modified = scut[sd.id] ~= sd.def
-              if modified then ImGui.PushStyleColor(ctx, ImGui.Col_Text(), FUNC.rgba(120,200,255)) end
-              ImGui.SetNextItemWidth(ctx, key_w)
-              ImGui.InputText(ctx, "##sk_"..sd.id, scut[sd.id], ImGui.InputTextFlags_ReadOnly())
-              if modified then ImGui.PopStyleColor(ctx, 1) end
-            end
-
-            -- Record button -- 錄製按鈕
-            ImGui.SameLine(ctx, 0, FUNC.sz(4))
-            if is_listening then
-              ImGui.PushStyleColor(ctx, ImGui.Col_Button(), FUNC.rgba(140,100,20))
-              ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), FUNC.rgba(160,120,30))
-            else
-              ImGui.PushStyleColor(ctx, ImGui.Col_Button(), FUNC.rgba(50,55,70))
-              ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), FUNC.rgba(65,70,90))
-            end
-            ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive(), FUNC.rgba(80,85,110))
-            if ImGui.Button(ctx, (is_listening and "..." or "◉").."##rec_"..sd.id, btn_w, 0) then
-              scut_listen = is_listening and nil or sd.id
-            end
-            ImGui.PopStyleColor(ctx, 3)
-
-            -- Reset button (only when modified) -- 重設按鈕（僅修改過時顯示）
-            if scut[sd.id] ~= sd.def then
-              ImGui.SameLine(ctx, 0, FUNC.sz(2))
-              ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.dim)
-              if ImGui.SmallButton(ctx, "x##rst_"..sd.id) then scut[sd.id] = sd.def end
-              ImGui.PopStyleColor(ctx, 1)
-              if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Reset to: "..sd.def) end
-            end
-          end
-        end
-
-        -- Waveform Mouse Wheel -- 波形滾輪modifier設定
-        ImGui.Dummy(ctx, 0, FUNC.sz(6))
-        ImGui.PushStyleColor(ctx, ImGui.Col_Text(), C.dim)
-        ImGui.Text(ctx, "Mouse Wheel")
-        ImGui.PopStyleColor(ctx, 1)
-        ImGui.Separator(ctx)
-
-        ImGui.Text(ctx, "  Speed"); ImGui.SameLine(ctx, lbl_w); ImGui.SetNextItemWidth(ctx, FUNC.sz(160))
-        local wsp_ch, wsp_nv = ImGui.SliderInt(ctx, "##wheel_speed", prefs.wheel_speed, 25, 200, "%d%%")
-        if wsp_ch then prefs.wheel_speed = FUNC.clamp(wsp_nv, 25, 200) end
-
-        local ww_keys = {}
-        for _, wd in ipairs(WF_WHEEL_DEFS) do
-          local k = FUNC.wf_wheel_key(wf_wheel[wd.id])
-          ww_keys[k] = (ww_keys[k] or 0) + 1
-        end
-
-        local cb_w = FUNC.sz(38)
-        for _, wd in ipairs(WF_WHEEL_DEFS) do
-          local w = wf_wheel[wd.id]
-          local k = FUNC.wf_wheel_key(w)
-          local conflict = ww_keys[k] > 1
-          if conflict then
-            ImGui.PushStyleColor(ctx, ImGui.Col_Text(), FUNC.rgba(255,60,60))
-            ImGui.Text(ctx, "\xE2\x9A\xA0")
-            ImGui.PopStyleColor(ctx, 1)
-            if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Modifier conflict!") end
-            ImGui.SameLine(ctx, 0, FUNC.sz(4))
-          end
-          ImGui.Text(ctx, "  "..wd.name)
-          ImGui.SameLine(ctx, lbl_w)
-          ImGui.SetNextItemWidth(ctx, cb_w)
-          local wsch, wsnv = ImGui.Checkbox(ctx, "Shift##ww_s_"..wd.id, w.shift)
-          if wsch then w.shift = wsnv end
-          ImGui.SameLine(ctx, 0, FUNC.sz(6))
-          ImGui.SetNextItemWidth(ctx, cb_w)
-          local wcch, wcnv = ImGui.Checkbox(ctx, "Ctrl##ww_c_"..wd.id, w.ctrl)
-          if wcch then w.ctrl = wcnv end
-          ImGui.SameLine(ctx, 0, FUNC.sz(6))
-          ImGui.SetNextItemWidth(ctx, cb_w)
-          local wach, wanv = ImGui.Checkbox(ctx, "Alt##ww_a_"..wd.id, w.alt)
-          if wach then w.alt = wanv end
-          ImGui.SameLine(ctx, 0, FUNC.sz(6))
-          local wrch, wrnv = ImGui.Checkbox(ctx, "Rev##ww_r_"..wd.id, w.rev)
-          if wrch then w.rev = wrnv end
-        end
-        ImGui.EndChild(ctx)
-      end
-      ImGui.EndTabItem(ctx)
-    end
     ImGui.EndTabBar(ctx)
     end
     ImGui.PopStyleVar(ctx, 1); ImGui.PopStyleColor(ctx, 5)  -- 分頁樣式（要撐到每個 TabItem 畫完）-- tab style (must outlive every TabItem)
@@ -602,8 +472,130 @@ function FUNC.draw_settings()
 
     ImGui.PopFont(ctx); ImGui.End(ctx)
   end
-  if not op then popup.settings = false; scut_listen = nil end
+  if not op then popup.settings = false end
   ImGui.PopStyleColor(ctx, 2)
+end
+
+---------------------------------------------------------------------
+-- 17a. SHORTCUTS
+---------------------------------------------------------------------
+-- 分塊排成三欄，每塊放進目前最短的那欄；座標是還沒縮放的單位，開程式時排一次就好
+-- blocks in three columns, each goes into the shortest one; unscaled units, laid out once
+local SC_COL, SC_ROW, SC_HEAD, SC_GAP = 264, 23, 24, 12
+local sc_blocks, sc_tall = {}, {0, 0, 0}
+do
+  for _, d in ipairs(SC_DEFS) do
+    if not sc_blocks[#sc_blocks] or sc_blocks[#sc_blocks].title ~= d.cat then sc_blocks[#sc_blocks+1] = {title=d.cat} end
+    table.insert(sc_blocks[#sc_blocks], d)
+  end
+  local wheel = {title="Mouse Wheel", {speed=true, name="Speed"}}
+  for _, wd in ipairs(WF_WHEEL_DEFS) do wheel[#wheel+1] = {wheel=wd.id, name=wd.name} end
+  sc_blocks[#sc_blocks+1] = wheel
+  -- 固定的按鍵：只列出來 -- fixed keys, listed only
+  sc_blocks[#sc_blocks+1] = {title="Fixed",
+    {name="Panic / Close", key="Esc"}, {name="Select Cue", key="↑ ↓"}, {name="Extend Selection", key="Shift+↑ ↓"},
+    {name="Fold / Unfold", key="← →"}, {name="Delete", key="Delete"}, {name="Cue HotKey", key="0 – 9"}, {name="Quit", key="Ctrl+Shift+Q"}}
+  sc_blocks[#sc_blocks+1] = {title="MIDI Editor",
+    {name="Copy Notes", key="Alt+C"}, {name="Cut Notes", key="Alt+X"}, {name="Paste Notes", key="Alt+V"},
+    {name="Delete Notes", key="Alt+Delete"}, {name="Move Notes", key="Alt+← → ↑ ↓"}}
+  for _, b in ipairs(sc_blocks) do
+    local c = 1
+    for i = 2, 3 do if sc_tall[i] < sc_tall[c] - 1 then c = i end end
+    b.x, b.y = (c - 1) * SC_COL, sc_tall[c]
+    sc_tall[c] = sc_tall[c] + SC_HEAD + #b * SC_ROW + SC_GAP
+  end
+end
+
+function FUNC.draw_shortcuts()
+  if not popup.shortcuts then scut_listen = nil; return end
+  if scut_listen then
+    local k = FUNC.detect_keypress()
+    if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape(), false) then scut_listen = nil
+    elseif k and not FUNC.is_digit_key(k) then FUNC.sc_bind(scut_listen, k); scut_listen = nil end  -- 單獨的數字留給 cue HotKey -- plain digits belong to the cue HotKeys
+  end
+
+  local pad, rh = FUNC.sz(12), FUNC.sz(SC_ROW)
+  local rw = FUNC.sz(SC_COL - 12)  -- 一列的寬 -- row width
+  local w = FUNC.sz(SC_COL * 3 - 12) + pad * 2
+  local h = FUNC.sz(math.max(table.unpack(sc_tall)) - SC_GAP) + pad * 2 + ImGui.GetFrameHeight(ctx)
+  -- 放大時別超出 ReaLive 所在的螢幕 -- zoomed in: stay within the screen ReaLive is on
+  local nx, ny = ImGui.PointConvertNative(ctx, tbl.win_cx, tbl.win_cy, true)
+  nx, ny = math.floor(nx), math.floor(ny)
+  local _, top, _, bottom = reaper.my_getViewport(0, 0, 0, 0, nx, ny, nx + 1, ny + 1, true)
+  ImGui.SetNextWindowPos(ctx, tbl.win_cx, tbl.win_cy, ImGui.Cond_Appearing(), 0.5, 0.5)
+  ImGui.SetNextWindowSize(ctx, w, math.min(h, math.abs(bottom - top) - FUNC.sz(40)), ImGui.Cond_Always())
+  ImGui.PushStyleColor(ctx, ImGui.Col_WindowBg(), C.chrome)
+  ImGui.PushStyleColor(ctx, ImGui.Col_TitleBgActive(), C.chrome)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding(), pad, pad)
+  local vis, op = ImGui.Begin(ctx, "Shortcuts###Shortcuts", true, ImGui.WindowFlags_NoDocking() | ImGui.WindowFlags_NoResize() | ImGui.WindowFlags_NoCollapse())
+  if vis then
+    if popup_lost_focus() then op = false end
+    ImGui.PushFont(ctx, FONT, FUNC.sz(13))
+    local dl = ImGui.GetWindowDrawList(ctx)
+    local x0, y0 = ImGui.GetCursorScreenPos(ctx)
+    local th = ImGui.GetTextLineHeight(ctx)
+    local inset = FUNC.sz(8)
+    -- 列的底色與兩端文字 -- row background and its two texts
+    local function row(x, y, name, name_col, key, key_col, bg)
+      if bg then ImGui.DrawList_AddRectFilled(dl, x, y, x + rw, y + rh, bg, FUNC.rad("s")) end
+      local ty = y + math.floor((rh - th) / 2)
+      ImGui.DrawList_AddText(dl, x + inset, ty, name_col, name)
+      if key then ImGui.DrawList_AddText(dl, x + rw - inset - ImGui.CalcTextSize(ctx, key), ty, key_col, key) end
+    end
+    local wheel_n = {}
+    for _, wd in ipairs(WF_WHEEL_DEFS) do local k = FUNC.wf_wheel_key(wf_wheel[wd.id]); wheel_n[k] = (wheel_n[k] or 0) + 1 end
+
+    for _, b in ipairs(sc_blocks) do
+      local x, y = x0 + FUNC.sz(b.x), y0 + FUNC.sz(b.y)
+      ImGui.DrawList_AddTextEx(dl, FONT_B, FUNC.sz(11), x + inset, y + FUNC.sz(5), C.dim, b.title:upper())
+      y = y + FUNC.sz(SC_HEAD)
+      for i, r in ipairs(b) do
+        local ry = y + (i - 1) * rh
+        ImGui.SetCursorScreenPos(ctx, x, ry)
+        if r.key then row(x, ry, r.name, C.dim, FUNC.sc_label(r.key), C.dim)
+        elseif r.speed then
+          row(x, ry, r.name, C.text)
+          local sw = FUNC.sz(130)
+          ImGui.SetCursorScreenPos(ctx, x + rw - inset - sw, ry + math.floor((rh - ImGui.GetFrameHeight(ctx)) / 2))
+          ImGui.SetNextItemWidth(ctx, sw)
+          local ch, nv = ImGui.SliderInt(ctx, "##wheel_speed", prefs.wheel_speed, 25, 200, "%d%%")
+          if ch then prefs.wheel_speed = FUNC.clamp(nv, 25, 200) end
+          if ImGui.IsItemActivated(ctx) then scut_listen = nil end  -- 可能要打字 -- it may take typed digits
+          if ImGui.IsItemDeactivatedAfterEdit(ctx) then FUNC.save_prefs() end
+        elseif r.wheel then
+          -- 滾輪動作：要按住的修飾鍵＋反向 -- wheel action: modifiers to hold, plus reverse
+          local v = wf_wheel[r.wheel]
+          local clash = wheel_n[FUNC.wf_wheel_key(v)] > 1
+          row(x, ry, r.name, clash and C.danger or C.text)
+          if clash and ImGui.IsMouseHoveringRect(ctx, x, ry, x + FUNC.sz(120), ry + rh) then ImGui.SetTooltip(ctx, "Same modifiers as another action") end
+          local bw = FUNC.sz(FUNC.is_mac and 24 or 30)
+          local bx = x + rw - inset - bw * 4 - FUNC.sz(3) * 3
+          for _, m in ipairs({{"shift", "Shift"}, {"ctrl", "Cmd"}, {"alt", "Alt"}, {"rev"}}) do
+            ImGui.SetCursorScreenPos(ctx, bx, ry + FUNC.sz(2))
+            if FUNC.ui_btn("##ww_"..r.wheel..m[1], m[2] and FUNC.sc_label(m[2].."+"):gsub("%+$", "") or "⇅", "seg",
+              {w=bw, h=rh - FUNC.sz(4), fsz=FUNC.sz(12), active=v[m[1]], tip=not m[2] and "Reverse" or nil}) then
+              v[m[1]] = not v[m[1]]; FUNC.save_wf_wheel()
+            end
+            bx = bx + bw + FUNC.sz(3)
+          end
+        else
+          -- 指令：點一下等按鍵，再點取消；右鍵還原，已是預設就清空 -- click = wait for a key, click again = cancel; right-click = default, already default = none
+          if ImGui.InvisibleButton(ctx, "##sc_"..r.id, rw, rh) then scut_listen = scut_listen ~= r.id and r.id or nil end
+          local hov, key = ImGui.IsItemHovered(ctx), scut[r.id]
+          if hov and ImGui.IsMouseClicked(ctx, 1) then FUNC.sc_bind(r.id, key == r.def and "None" or r.def); scut_listen = nil; key = scut[r.id] end
+          local wait, changed = scut_listen == r.id, key ~= r.def
+          row(x, ry, r.name, C.text, wait and "…" or FUNC.sc_label(key),
+            (wait or changed) and C.gold or key == "None" and C.muted or C.primary_hi, wait and C.primary_soft or hov and C.ghost_h or nil)
+          if hov and changed and not wait then ImGui.SetTooltip(ctx, "Default " .. FUNC.sc_label(r.def)) end
+        end
+      end
+    end
+    ImGui.SetCursorScreenPos(ctx, x0, y0)
+    ImGui.Dummy(ctx, 1, FUNC.sz(math.max(table.unpack(sc_tall)) - SC_GAP))
+    ImGui.PopFont(ctx); ImGui.End(ctx)
+  end
+  ImGui.PopStyleVar(ctx, 1); ImGui.PopStyleColor(ctx, 2)
+  if not op then popup.shortcuts = false; scut_listen = nil end
 end
 
 ---------------------------------------------------------------------

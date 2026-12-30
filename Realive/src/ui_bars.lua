@@ -46,7 +46,7 @@ function FUNC.draw_toolbar()
 
     -- ① 新增：Audio / MIDI -- add cues
     local hit = FUNC.ui_seg({
-      {id="##tb_audio", label="Audio", icon="play", tip="Add PLAY cue"},
+      {id="##tb_audio", label="Audio", icon="play", tip=FUNC.sc_tip("Add PLAY cue", "add_play")},
       {id="##tb_midi",  label="MIDI",  icon="note", tip="Add MIDI cue"},
     }, {h=bh})
     if hit == 1 then ImGui.OpenPopup(ctx, "audio_add_menu") elseif hit == 2 then ImGui.OpenPopup(ctx, "midi_add_menu") end
@@ -64,9 +64,9 @@ function FUNC.draw_toolbar()
     -- ② 控制型 cue：Stop / Pause / Fade -- control cues
     ImGui.SameLine(ctx, 0, gx)
     hit = FUNC.ui_seg({
-      {id="##tb_stop",  label="Stop",  icon="stop",  tip="Add STOP cue"},
-      {id="##tb_pause", label="Pause", icon="pause", tip="Add PAUSE cue"},
-      {id="##tb_fade",  label="Fade",  icon="fade",  tip="Add FADE cue"},
+      {id="##tb_stop",  label="Stop",  icon="stop",  tip=FUNC.sc_tip("Add STOP cue", "add_stop")},
+      {id="##tb_pause", label="Pause", icon="pause", tip=FUNC.sc_tip("Add PAUSE cue", "add_pause")},
+      {id="##tb_fade",  label="Fade",  icon="fade",  tip=FUNC.sc_tip("Add FADE cue", "add_fade")},
     }, {h=bh})
     if hit == 1 then FUNC.add_cue("STOP", after) elseif hit == 2 then FUNC.add_cue("PAUSE", after) elseif hit == 3 then FUNC.add_cue("FADE", after) end
 
@@ -120,7 +120,7 @@ function FUNC.draw_toolbar()
     -- undo 組 + 間距 + master 外框（label/數值/內距）+ 間距 + 設定鈕 + 右邊界 -- right-side fixed widths
     local n_alerts = FUNC.collect_alerts().n
     local alert_w = n_alerts > 0 and FUNC.sz(56) or 0  -- 有警告才出現 -- only shown when there are alerts
-    local fixed_w = (n_alerts > 0 and alert_w + gx or 0) + FUNC.sz(64) + gx + (mpad * 3 + mlbl_w + mval_w) + gx + set_w + FUNC.sz(8)
+    local fixed_w = (n_alerts > 0 and alert_w + gx or 0) + FUNC.sz(64) + gx + (mpad * 3 + mlbl_w + mval_w) + gx + set_w * 2 + FUNC.sz(2) + FUNC.sz(8)
     local master_w = math.floor(FUNC.clamp(rest - fixed_w, FUNC.sz(80), bw * 2.5))
     local need = fixed_w + master_w
     local middle_gap = math.max(0, rest - need)
@@ -170,8 +170,8 @@ function FUNC.draw_toolbar()
 
     -- Undo / Redo（分段組）-- undo / redo segmented
     hit = FUNC.ui_seg({
-      {id="##undo", icon="undo",  disabled=(#undo.stack == 0), tip="Undo (Cmd+Z)"},
-      {id="##redo", icon="redo", disabled=(#undo.redo == 0),  tip="Redo (Cmd+Shift+Z)"},
+      {id="##undo", icon="undo",  disabled=(#undo.stack == 0), tip=FUNC.sc_tip("Undo", "undo")},
+      {id="##redo", icon="redo", disabled=(#undo.redo == 0),  tip=FUNC.sc_tip("Redo", "redo")},
     }, {h=bh})
     if hit == 1 then FUNC.do_undo() elseif hit == 2 then FUNC.do_redo() end
     ImGui.SameLine(ctx, 0, gx)
@@ -230,12 +230,20 @@ function FUNC.draw_toolbar()
     ImGui.DrawList_AddText(tb_dl, mx0 + mbox_w - mpad - m_tw, my0 + math.floor((bh - ImGui.GetTextLineHeight(ctx)) / 2), FUNC.dim_c(C.text), m_txt)
     ImGui.SetCursorScreenPos(ctx, mx0, my0); ImGui.Dummy(ctx, mbox_w, bh)
 
-    -- 設定（齒輪）-- settings gear
-    ImGui.SameLine(ctx)
-    ImGui.SetCursorPosX(ctx, child_w - FUNC.sz(8) - set_w)
-    if FUNC.ui_btn("##tb_set", "", "ghost", {icon="gear", w=set_w, h=bh, isz=FUNC.sz(17), tip="Preferences", active=popup.settings}) then
-      popup.settings = not popup.settings
+    -- 快速鍵、設定（齒輪）-- shortcuts, settings gear
+    -- 按下的瞬間視窗會因為失焦先關掉，所以看按下前的狀態，不然會又打開
+    -- pressing the button already closes the window (lost focus), so toggle from the state before the press or it reopens
+    local function win_btn(id, label, key, opts)
+      opts.w, opts.h, opts.active = set_w, bh, popup[key]
+      local clicked = FUNC.ui_btn(id, label, "ghost", opts)
+      if ImGui.IsItemActivated(ctx) then popup._btn_was_open = popup[key] end
+      if clicked then popup[key] = not popup._btn_was_open end
     end
+    ImGui.SameLine(ctx)
+    ImGui.SetCursorPosX(ctx, child_w - FUNC.sz(8) - set_w * 2 - FUNC.sz(2))
+    win_btn("##tb_keys", "?", "shortcuts", {font=FONT_B, fsz=FUNC.sz(15), tip=FUNC.sc_tip("Shortcuts", "shortcuts")})
+    ImGui.SameLine(ctx, 0, FUNC.sz(2))
+    win_btn("##tb_set", "", "settings", {icon="gear", isz=FUNC.sz(17), tip="Preferences"})
 
     ImGui.PopFont(ctx)
     ImGui.EndChild(ctx)
@@ -260,7 +268,7 @@ function FUNC.draw_bottom()
     ImGui.SetCursorPos(ctx, FUNC.sz(8), by)
 
     -- GO：主色實心大按鈕 -- GO: big primary
-    if FUNC.ui_btn("##go", "GO", "go", {icon="play", w=FUNC.sz(120), h=bh, font=FONT_B, fsz=FUNC.sz(20), isz=FUNC.sz(14), radius=FUNC.rad("l"), tip="Space"}) then FUNC.go_next() end
+    if FUNC.ui_btn("##go", "GO", "go", {icon="play", w=FUNC.sz(120), h=bh, font=FONT_B, fsz=FUNC.sz(20), isz=FUNC.sz(14), radius=FUNC.rad("l"), tip=FUNC.sc_tip("GO", "go")}) then FUNC.go_next() end
     ImGui.SameLine(ctx, 0, gap)
     -- PANIC：紅色實心 -- PANIC: danger
     if FUNC.ui_btn("##panic", "PANIC", "danger", {w=FUNC.sz(96), h=bh, font=FONT_B, fsz=FUNC.sz(14), radius=FUNC.rad("l"), tip="Stop all cues (Esc)"}) then FUNC.panic() end
@@ -276,13 +284,13 @@ function FUNC.draw_bottom()
 
     -- 次要動作：灰色按鈕 -- secondary actions: neutral
     local sec = {w=FUNC.sz(84), h=bh, font=FONT_B, fsz=FUNC.sz(14), radius=FUNC.rad("l")}
-    sec.tip = "Preview selected cues (V)"
+    sec.tip = FUNC.sc_tip("Preview selected cues", "preview")
     if FUNC.ui_btn("##preview", "Preview", "neutral", sec) then FUNC.check_sel_fn() end
     ImGui.SameLine(ctx, 0, gap)
-    sec.tip = "Stop selected cues (K)"
+    sec.tip = FUNC.sc_tip("Stop selected cues", "kill_sel")
     if FUNC.ui_btn("##kill", "Kill", "neutral", sec) then FUNC.kill() end
     ImGui.SameLine(ctx, 0, gap)
-    sec.tip = nil
+    sec.tip = FUNC.sc_tip("Reset Show", "reset_show")
     if FUNC.ui_btn("##reset", "Reset", "neutral", sec) then FUNC.reset_show() end
     ImGui.SameLine(ctx, 0, FUNC.sz(18))
 

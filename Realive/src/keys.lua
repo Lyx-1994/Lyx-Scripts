@@ -3,7 +3,7 @@
 -- ==========================================================================
 
 -- edit panel不算modal popup，不擋快捷鍵（但edit panel的InputText有focus時另外處理）
-function FUNC.any_popup_open() return popup.save or popup.load or popup.settings or popup.trim or popup.fade_edit or popup.midi_sv or popup.sel_paste end
+function FUNC.any_popup_open() return popup.save or popup.load or popup.settings or popup.trim or popup.fade_edit or popup.midi_sv or popup.sel_paste or popup.shortcuts end
 
 -- 檢查cue是否被收合GROUP隱藏 -- check if cue is hidden inside a collapsed GROUP
 function FUNC.is_collapsed_child(ci)
@@ -57,6 +57,9 @@ function FUNC.handle_keys()
   -- hotkey監聽模式中，所有快捷鍵讓給監聽 -- block shortcuts during hotkey listen mode
   if hotkey_listen then return end
 
+  -- 快速鍵視窗：同一個鍵開和關 -- shortcut window: the same key opens and closes it
+  if FUNC.sc_check("shortcuts") and (popup.shortcuts or not (FUNC.any_popup_open() or popup.reset_mode)) then popup.shortcuts = not popup.shortcuts; return end
+
   -- popup開啟時只允許Escape和Enter，其餘全部bypass -- block all keys except Escape/Enter when popup is open
   if FUNC.any_popup_open() then
     -- Enter=確認/儲存 popup（各popup自行處理Enter） -- Enter handled by each popup internally
@@ -69,7 +72,10 @@ function FUNC.handle_keys()
   if popup.reset_mode then return end
 
   -- Navigation (hardcoded: arrows, delete)
-  if ImGui.IsKeyPressed(ctx, ImGui.Key_UpArrow()) then
+  -- 方向鍵只認「沒有修飾鍵或 Shift」：Opt+方向鍵是 MIDI 編輯器移動音符用的，不能連 cue 一起換掉
+  -- arrows count only plain or with Shift: Opt+arrows move notes in the MIDI editor and must not change the cue too
+  local nav = ImGui.GetKeyMods(ctx) & ~ImGui.Mod_Shift() == 0
+  if nav and ImGui.IsKeyPressed(ctx, ImGui.Key_UpArrow()) then
     local nw
     if ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) then
       nw = next_go - 1
@@ -93,7 +99,7 @@ function FUNC.handle_keys()
     next_go = nw; last_click = nw; tbl.nav_row = nw; tbl.nav_dir = -1
     FUNC.push_undo()
   end
-  if ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow()) then
+  if nav and ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow()) then
     local nw
     if ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) then
       nw = next_go + 1
@@ -147,47 +153,34 @@ function FUNC.handle_keys()
     -- not focused: ignore Delete on cues (prevents accidental delete while editing panel)
   end
 
-  -- Cmd/Ctrl shortcuts (hardcoded)
-  if ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl()) then
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_C()) then FUNC.do_copy() end
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_X()) then FUNC.do_cut() end
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_V()) then
-      if ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) then
-        -- Cmd+Shift+V：選擇性貼上 popup（N=1 廣播或 N=M 一對一才開）
-        local N = FUNC.clipboard_count()
-        local M = FUNC.sel_cnt()
-        if N == 0 or M == 0 then
-          -- 安靜忽略：沒 clipboard 或沒選 cue -- silently ignore
-        elseif N == 1 or N == M then
-          popup.sel_paste = true
-          popup.sel_paste_msg = nil
-        else
-          FUNC.warn_toolbar(string.format("Selective paste: clipboard %d, selected %d (need N=1 or N=M)", N, M))
-        end
-      else
-        FUNC.do_paste(sf > 0 and sf or #cues)
-      end
+  -- 編輯與縮放 -- edit and zoom
+  if FUNC.sc_check("undo") then FUNC.do_undo() end
+  if FUNC.sc_check("redo") then FUNC.do_redo() end
+  if FUNC.sc_check("copy") then FUNC.do_copy() end
+  if FUNC.sc_check("cut") then FUNC.do_cut() end
+  if FUNC.sc_check("paste") then FUNC.do_paste(sf > 0 and sf or #cues) end
+  if FUNC.sc_check("sel_paste") then
+    -- 選擇性貼上 popup（N=1 廣播或 N=M 一對一才開）-- opens only for N=1 (broadcast) or N=M (one to one)
+    local N = FUNC.clipboard_count()
+    local M = FUNC.sel_cnt()
+    if N == 0 or M == 0 then
+      -- 安靜忽略：沒 clipboard 或沒選 cue -- silently ignore
+    elseif N == 1 or N == M then
+      popup.sel_paste = true
+      popup.sel_paste_msg = nil
+    else
+      FUNC.warn_toolbar(string.format("Selective paste: clipboard %d, selected %d (need N=1 or N=M)", N, M))
     end
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_R()) then FUNC.reset_show() end
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_Z()) then
-      if ImGui.IsKeyDown(ctx, ImGui.Mod_Shift()) then FUNC.do_redo() else FUNC.do_undo() end
-    end
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_A()) then  -- Cmd+A 全選
-      selected = {}
-      for ci = 1, #cues do selected[ci] = true end
-      if #cues > 0 then last_click = 1 end
-    end
-    -- Cmd+= 放大 / Cmd+- 縮小（一次5%）-- zoom in/out by 5%
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_Equal()) then
-      prefs.scale = math.min(200, prefs.scale + 5); FUNC.save_prefs()
-    end
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_Minus()) then
-      prefs.scale = math.max(50, prefs.scale - 5); FUNC.save_prefs()
-    end
-    return
   end
+  if FUNC.sc_check("sel_all") then
+    selected = {}
+    for ci = 1, #cues do selected[ci] = true end
+    if #cues > 0 then last_click = 1 end
+  end
+  if FUNC.sc_check("reset_show") then FUNC.reset_show() end
+  local zoom = (FUNC.sc_check("zoom_in") and 5 or 0) - (FUNC.sc_check("zoom_out") and 5 or 0)
+  if zoom ~= 0 then prefs.scale = FUNC.clamp(prefs.scale + zoom, 50, 200); FUNC.save_prefs() end
 
-  -- Customizable shortcuts
   if FUNC.sc_check("go") or FUNC.sc_check("go_alt") then FUNC.go_next() end  -- GO + GO(Alt) -- 雙快速鍵
   if FUNC.sc_check("panic_alt") then FUNC.panic() end  -- Panic(Alt) -- 第二Panic鍵
   if FUNC.sc_check("preview") then FUNC.check_sel_fn() end
@@ -205,7 +198,7 @@ function FUNC.handle_keys()
     collapsed_groups[cues[sf].id] = not collapsed_groups[cues[sf].id]
   end
   -- 左右鍵：fold/unfold GROUP -- left=fold, right=unfold GROUP
-  if sf >= 1 and sf <= #cues then
+  if nav and sf >= 1 and sf <= #cues then
     if ImGui.IsKeyPressed(ctx, ImGui.Key_LeftArrow()) then
       if cues[sf].type == "GROUP" then
         if collapsed_groups[cues[sf].id] and cues[sf].group_id then
@@ -241,10 +234,6 @@ function FUNC.handle_keys()
       return
     end
   end
-
-  -- Zoom shortcuts (customizable) -- 縮放快捷鍵
-  if FUNC.sc_check("zoom_in") then prefs.scale = math.min(200, prefs.scale + 5); FUNC.save_prefs() end
-  if FUNC.sc_check("zoom_out") then prefs.scale = math.max(50, prefs.scale - 5); FUNC.save_prefs() end
 
   -- Field shortcuts (customizable, 用sc_check) -- 快捷鍵修改欄位（可自訂）
   if sf >= 1 and sf <= #cues then
