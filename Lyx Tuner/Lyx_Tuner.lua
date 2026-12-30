@@ -1,10 +1,13 @@
 --[[
   @description Lyx Tuner
   @author Lyx
-  @version 1.0.0
+  @version 1.1.0
   @license MIT
   @changelog
-    [Fix] The transport no longer stays blocked if an error happens while the tuner closes
+    [Improve] The tuner now lives in the monitoring FX chain instead of a hidden track: track order, numbering and undo are left alone, and it stays on across every project
+    [Improve] Projects are no longer marked as modified by the tuner
+    [Improve] Inputs can be ticked in any combination, however far apart
+    [Fix] Hidden tracks left in older projects are removed without breaking the folder above them
   @provides
     [main] Lyx_Tuner toggle.lua
   @about
@@ -48,8 +51,8 @@
     > WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
     ## What Lyx changed
-    - One on/off state for every project tab: the hidden listening track
-      follows the tab you are looking at (no more "parked").
+    - Listens from the monitoring FX chain instead of a hidden track: one
+      on/off state for every project, nothing added to your tracks.
     - Transport readout is a horizontal ruler with a sub-pixel needle.
     - Listen to any set of inputs (checkboxes), mixed together.
     - Finer options: meter range, in-tune tolerance, needle speed,
@@ -57,7 +60,7 @@
     - Transport box and big window follow the Lyx global theme.
 
     ## Requirements
-    - REAPER 6.0 or newer, js_ReaScriptAPI extension
+    - REAPER 7.06 or newer, js_ReaScriptAPI extension
 ]]
 
 local box_name = 'Lyx Tuner'
@@ -244,7 +247,7 @@ local transport_title = reaper.JS_Localize('Transport', 'common')
 --                             TUNER ENGINE                                   --
 --============================================================================--
 
-local JSFX_VERSION = '3'
+local JSFX_VERSION = '4'
 -- The file name carries the version on purpose. REAPER keeps JSFX code
 -- cached per path for the lifetime of the session, so overwriting the same
 -- file leaves the OLD code running while the script thinks it updated it.
@@ -256,7 +259,10 @@ local JSFX_FILE = 'lyx_tuner_v' .. JSFX_VERSION
 --   2. written by this script, for anyone who grabbed the .lua on its own
 local JSFX_DIRS = {'Lyx'}
 local JSFX_REL_PATH = JSFX_DIRS[1] .. '/' .. JSFX_FILE
-local GMEM_NAME = 'LyxTuner'
+-- Not the name version 3 used: a project saved with the old hidden track
+-- still loads that detector until the track is swept, and it must not
+-- publish over this one.
+local GMEM_NAME = 'LyxTunerMon'
 -- Keep well clear of gmem[0..2], which the window engine uses for its
 -- shared mouse position cache (see GetMousePosition further down).
 local GB = 1000
@@ -287,7 +293,6 @@ local function GWrite(i, v)
     AttachGmem(GMEM_NAME)
     reaper.gmem_write(i, v)
 end
-local TRACK_TAG = 'LYX_TUNER'
 
 local NOTE_NAMES = {'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#',
                     'B'}
@@ -300,12 +305,8 @@ local DeleteFile = _G.os and _G.os.remove or function() end
 -- All mutable tuner state lives in this table (keeps local count low)
 local T = {
     on = false,
-    track = nil,
-    fx = nil,
     a4 = 440,   -- see the one time reset below
-    -- Hardware inputs to listen to (0 based), any combination. The track
-    -- records the contiguous range that covers them and the detector mixes
-    -- only the ticked ones (see InputRouting).
+    -- Hardware inputs to listen to (0 based), any combination (AddTuner)
     inputs = {},
     -- Linear RMS below which the input is treated as silence (-48 dBFS)
     gate = tonumber(reaper.GetExtState(extname, 'gate')) or 0.0002,
@@ -341,11 +342,8 @@ local T = {
     level = 0,
     disp_step = nil,    -- cents per pixel of the deviation bar
     pub_live = nil,     -- last state published to the toggle action
-    swept_proj = nil,   -- SweepOrphanTracks memo
+    swept_proj = nil,   -- SweepOldTracks memo
     swept_cnt = nil,
-    -- The project the hidden track lives in. Lyx: on/off is global, so the
-    -- track follows the active project tab (FollowActiveProject).
-    proj = nil,
     err = nil,
 }
 
@@ -458,12 +456,12 @@ desc:Lyx Tuner Detector
 //   gmem[32] = in-tune tolerance in cents
 //   gmem[33] = cents outside the tolerance over which off pitch fades in
 //   gmem[34] = in-tune glow 0..1 (in tune long enough)
-//   gmem[39] = how many inputs are ticked, gmem[40+k] = 1 if track channel k is
+//   gmem[39] = how many inputs are ticked, gmem[40+k] = 1 if container channel k is
 //   gmem[110] = 1 when the colours below are valid (0xRRGGBB)
 //   gmem[111..116] = bg, text, ticks, in tune, off pitch, muted labels
 // No pin declarations on purpose: the detector sees every channel of its
 // track, so any set of hardware inputs can be mixed (see @sample).
-options:gmem=LyxTuner
+options:gmem=LyxTunerMon
 
 @init
 // The host script is built on an engine that caches the mouse position in
@@ -565,9 +563,9 @@ c_Tf = 0; c_clarity = 0;
 
 watchdog = 0;
 
-// Every JSFX instance that declares this gmem name shares ONE array, so two
-// tuner tracks (two project tabs, a leftover track) end up fighting over the
-// same slots and the readings jump around. Elect a single publisher.
+// Every JSFX instance that declares this gmem name shares ONE array, so a
+// second copy of the tuner would fight over the same slots and the readings
+// would jump around. Elect a single publisher.
 // A counter in the shared array, not rand(): two instances created in the
 // same host tick can draw the same random number, and two instances with
 // the same id both believe they are the publisher, forever.
@@ -773,8 +771,7 @@ function refine_done() local(k, y1, y2, y3, d, delta, Tf)
 
 @block
 // ---- who is allowed to publish? -----------------------------------------
-// Exactly one instance writes to the shared slots, so a leftover detector
-// in another project tab cannot fight over them.
+// Exactly one instance writes to the shared slots.
 gmem[GB+9] == inst_id ? (
   // publish the configuration from here rather than from @init, so an
   // instance that is not the publisher never touches the shared slots
@@ -807,7 +804,7 @@ gmem[GB+9] == inst_id ? (
   gmem[GB+28] = cur_low;
   gmem[GB+29] = gmem[GB+17];
   gmem[GB+11] += 1;
-  // which track channels to listen to
+  // which container channels to listen to
   nsel = 0; k = 0;
   while (k < 64) (
     msk[k] = (k < num_ch && gmem[GB+40+k] > 0) ? 1 : 0;
@@ -1188,7 +1185,10 @@ function InstallJSFX()
         while true do
             local name = reaper.EnumerateFiles(dir, i)
             if type(name) ~= 'string' then break end
-            if name:match('^lyx_tuner') and name ~= JSFX_FILE then
+            -- v3 stays: projects saved with the old hidden track load it, and
+            -- REAPER would report a missing effect on opening them
+            if name:match('^lyx_tuner') and name ~= JSFX_FILE and
+                name ~= 'lyx_tuner_v3' then
                 old[#old + 1] = ConcatPath(dir, name)
             end
             i = i + 1
@@ -1206,265 +1206,220 @@ function InstallJSFX()
     return true
 end
 
---------------------------------- The track ---------------------------------
+------------------- The detector, in the monitoring FX chain ------------------
 
--- Removes every track tagged as a tuner track in EVERY open project, so a
--- leftover from another tab cannot run a second detector against the same
--- shared gmem. Returns how many were removed.
-function RemoveAllTunerTracks(except)
-    local removed = 0
-    local p = 0
-    -- bounded on purpose: never trust an enumerator to terminate the loop
-    while p < 128 do
-        local proj = reaper.EnumProjects(p)
-        if not proj then break end
-        local i = reaper.CountTracks(proj) - 1
-        while i >= 0 do
-            local track = reaper.GetTrack(proj, i)
-            if track and track ~= except and
-                reaper.GetSetMediaTrackInfo_String(track,
-                    'P_EXT:' .. TRACK_TAG, '', false) then
-                reaper.DeleteTrack(track)
-                removed = removed + 1
-            end
-            i = i - 1
+-- The tuner lives in REAPER's monitoring FX chain, not on a track: one place
+-- for every project, nothing in the track list, nothing saved in a project
+-- and nothing rendered. Monitoring FX only hear the master output, so the
+-- hardware inputs come in through ReaInsert (returns only, no sends):
+--
+--   Container "Lyx Tuner"        its own pins are unmapped, so the monitor
+--     ReaInsert  inputs a, b     signal passes by it untouched
+--     ReaInsert  inputs c, d ... one per pair of ticked inputs
+--     Lyx Tuner Detector         reads container channels 1..#T.inputs
+--
+-- ReaInsert reports the audio device latency, which would delay everything
+-- the user hears. A negative "additional delay" cancels it; the total stops
+-- at zero, so one large value suits every buffer size.
+MON = 0x1000000
+
+local function Base64(data)
+    local abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\z
+        0123456789+/'
+    local out = {}
+    for i = 1, #data, 3 do
+        local a, b, c = data:byte(i, i + 2)
+        local n = a << 16 | (b or 0) << 8 | (c or 0)
+        for k = 0, 3 do
+            local idx = (n >> (18 - 6 * k) & 63) + 1
+            out[#out + 1] = k <= (c and 3 or b and 2 or 1)
+                and abc:sub(idx, idx) or '='
         end
-        p = p + 1
     end
-    T.track = nil
-    T.fx = nil
-    T.proj = nil
-    if removed > 0 then reaper.TrackList_AdjustWindows(false) end
-    return removed
+    return table.concat(out)
 end
 
--- True when the tuner is on AND we are in the project it was turned on in.
--- Everything user facing (the readout, the icon, the click) goes through
--- this rather than T.on.
-function TunerIsLive()
-    return T.on
+-- ReaInsert state: no hardware sends, returns from inputs a and b (0 based,
+-- -1 = none), delay offset -1 (of its -1..1 = 200000 samples), unity gains.
+local function ReaInsertState(a, b)
+    return Base64(string.pack('<I4I4i4i4i4i4i4I4ddd', 0x0dddeeee, 24,
+        -1, -1, a, b, -1, 0x100000, -1, 1, 1))
 end
 
--- The project the tuner should be operating in right now.
-function TunerProj()
-    -- ValidatePtr2 rejects 0, and a closed tab's pointer is stale: fall
-    -- back to the real active project object in both cases.
-    if T.proj and reaper.ValidatePtr(T.proj, 'ReaProject*') then
-        return T.proj
-    end
-    return (reaper.EnumProjects(-1))
+local function FXParm(fx, key)
+    local ok, v = reaper.TrackFX_GetNamedConfigParm(
+        reaper.GetMasterTrack(0), fx, key)
+    return ok and v or nil
 end
 
-function FindTunerTrack()
-    for i = 0, reaper.CountTracks(0) - 1 do
-        local track = reaper.GetTrack(0, i)
-        local ret = reaper.GetSetMediaTrackInfo_String(track,
-            'P_EXT:' .. TRACK_TAG, '', false)
-        if ret then return track end
+-- Our container and the detector inside it, or nil. Looked up every time:
+-- FX addresses move whenever the user edits the monitoring chain.
+function FindTuner()
+    local cnt = reaper.TrackFX_GetRecCount(reaper.GetMasterTrack(0))
+    for i = MON, MON + cnt - 1 do
+        local n = tonumber(FXParm(i, 'container_count'))
+        local id = n and n > 0 and
+            tonumber(FXParm(i, 'container_item.' .. (n - 1)))
+        local ident = id and FXParm(id, 'fx_ident')
+        if ident and ident:find('lyx_tuner_v', 1, true) then return i, id end
     end
 end
 
--- True only for OUR track in the tuner's project. A handle is not enough:
--- once a track is deleted (closing or loading a project in the same tab,
--- an undo) REAPER can give its address to a user track, and ValidatePtr2
--- then happily says yes. Anything that writes to the tuner track goes
--- through this, so a recycled handle can never touch a user's track.
-function IsTunerTrack(track)
-    if not track or
-        not reaper.ValidatePtr2(TunerProj(), track, 'MediaTrack*') then
-        return false
+function RemoveTuner()
+    local master = reaper.GetMasterTrack(0)
+    for _ = 1, 16 do
+        local box = FindTuner()
+        if not box or not reaper.TrackFX_Delete(master, box) then return end
     end
-    local tagged = reaper.GetSetMediaTrackInfo_String(track,
-        'P_EXT:' .. TRACK_TAG, '', false)
-    return tagged == true
 end
 
-function AddTunerFX(track)
-    local names = {JSFX_REL_PATH}
-    for _, dir in ipairs(JSFX_DIRS) do names[#names + 1] = dir .. '/' .. JSFX_FILE end
-    names[#names + 1] = 'JS: Lyx Tuner Detector'
-    for _, name in ipairs(names) do
-        local fx = reaper.TrackFX_AddByName(track, name, false, 1)
-        if fx >= 0 then return fx end
+-- Adds the container at the end of the monitoring chain, after whatever the
+-- user keeps there. Sets T.err when it cannot.
+function AddTuner()
+    local ver = tonumber(reaper.GetAppVersion():match('^%d+%.%d+')) or 0
+    if ver < 7.06 then
+        T.err = 'Lyx Tuner needs REAPER 7.06 or newer.'
+        return
     end
-    return -1
-end
-
-function CreateTunerTrack()
     if not InstallJSFX() then return end
 
-    reaper.PreventUIRefresh(1)
+    local master = reaper.GetMasterTrack(0)
+    local cnt = reaper.TrackFX_GetRecCount(master)
+    local idx = reaper.TrackFX_AddByName(master, 'Container', true,
+        -1000 - cnt)
+    if idx < 0 then
+        T.err = 'Could not add the tuner to the monitoring FX chain.'
+        return
+    end
+    local box = MON + idx
+    -- bypassed until it is complete, so its latency is never heard
+    reaper.TrackFX_SetEnabled(master, box, false)
+    reaper.TrackFX_SetNamedConfigParm(master, box, 'renamed_name', box_name)
+    local inputs = T.inputs
+    local pairs_n = (#inputs + 1) // 2
+    reaper.TrackFX_SetNamedConfigParm(master, box, 'container_nch',
+        tostring(math.max(2, pairs_n * 2)))
 
-    local idx = reaper.CountTracks(0)
-    reaper.InsertTrackAtIndex(idx, false)
-    local track = reaper.GetTrack(0, idx)
+    local function Add(pos, name)
+        local at = 0x2000000 + pos * (cnt + 2) + idx + 1
+        return reaper.TrackFX_AddByName(master, name, true, -1000 - at)
+    end
+    local function Unmap(fx, is_output)
+        for pin = 0, 1 do
+            reaper.TrackFX_SetPinMappings(master, fx, is_output, pin, 0, 0)
+        end
+    end
 
-    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', 'Lyx Tuner (auto)', true)
-    reaper.GetSetMediaTrackInfo_String(track, 'P_EXT:' .. TRACK_TAG, '1', true)
+    local ok = true
+    for i = 1, pairs_n do
+        ok = ok and Add(i, 'VST: ReaInsert (Cockos)') >= 0
+    end
+    ok = ok and Add(pairs_n + 1, JSFX_REL_PATH) >= 0
 
-    ApplyInputRouting(track)
-    ArmTunerTrack(track)
-    reaper.SetMediaTrackInfo_Value(track, 'B_SHOWINTCP', 0)
-    reaper.SetMediaTrackInfo_Value(track, 'B_SHOWINMIXER', 0)
-
-    local fx = AddTunerFX(track)
-
-    reaper.PreventUIRefresh(-1)
-    reaper.TrackList_AdjustWindows(false)
-
-    if fx < 0 then
-        reaper.DeleteTrack(track)
-        T.err = 'Could not load the tuner JSFX.\n\nExpected at:\n' ..
+    Unmap(box, 0)
+    Unmap(box, 1)
+    for i = 1, ok and pairs_n or 0 do
+        local fx = tonumber(FXParm(box, 'container_item.' .. (i - 1)))
+        ok = ok and fx and reaper.TrackFX_SetNamedConfigParm(master, fx,
+            'vst_chunk', ReaInsertState(inputs[2 * i - 1], inputs[2 * i] or -1))
+        if not ok then break end
+        Unmap(fx, 0)
+        for pin = 0, 1 do
+            -- container channel (0 based) this return is written to
+            local ch = 2 * (i - 1) + pin
+            reaper.TrackFX_SetPinMappings(master, fx, 1, pin,
+                ch < 32 and 1 << ch or 0, ch >= 32 and 1 << (ch - 32) or 0)
+        end
+    end
+    if not ok then
+        reaper.TrackFX_Delete(master, box)
+        T.err = 'Could not load the tuner in the monitoring FX chain.\n\n\z
+            It needs ReaInsert (part of REAPER) and the detector at:\n' ..
             GetJSFXPath()
         return
     end
 
-    T.track = track
-    T.fx = fx
-    T.proj = reaper.EnumProjects(-1)
-    return track
+    -- REAPER can be set to bypass FX while their input is silent. ReaInsert
+    -- makes its own signal from a silent input, so that would mute the tuner.
+    KeepAwake(box)
+    ResetLatency(box)
+    reaper.TrackFX_SetEnabled(master, box, true)
+    return box
 end
 
--- Deletes ONLY a track this script tagged. It checks the tag rather than
--- trusting T.track, so a stale handle can never take a user's track with it.
-function RemoveTunerTrack()
-    local track = T.track
-    local is_ours = track and reaper.ValidatePtr(track, 'MediaTrack*') and
-        reaper.GetSetMediaTrackInfo_String(track, 'P_EXT:' .. TRACK_TAG, '',
-            false)
-    if not is_ours then track = FindTunerTrack() end
-    T.track = nil
-    T.fx = nil
-    if track then
-        reaper.PreventUIRefresh(1)
-        reaper.DeleteTrack(track)
-        reaper.PreventUIRefresh(-1)
-        reaper.TrackList_AdjustWindows(false)
+-- Turns "auto-bypass on silence" off for the container and all inside it.
+function KeepAwake(box)
+    local master = reaper.GetMasterTrack(0)
+    local function Off(fx)
+        reaper.TrackFX_SetNamedConfigParm(master, fx, 'force_auto_bypass', '0')
+    end
+    Off(box)
+    for i = 0, (tonumber(FXParm(box, 'container_count')) or 0) - 1 do
+        local fx = tonumber(FXParm(box, 'container_item.' .. i))
+        if fx then Off(fx) end
     end
 end
 
--- ---------------------------------------------------------------------
--- The detector FX
--- ---------------------------------------------------------------------
-
-function FindTunerFX(track)
-    for i = 0, reaper.TrackFX_GetCount(track) - 1 do
-        local _, name = reaper.TrackFX_GetFXName(track, i, '')
-        if name and name:find('Lyx Tuner', 1, true) then return i end
-    end
-    return -1
+-- REAPER only reads a smaller latency when an FX comes online.
+function ResetLatency(box)
+    local master = reaper.GetMasterTrack(0)
+    reaper.TrackFX_SetOffline(master, box, true)
+    reaper.TrackFX_SetOffline(master, box, false)
 end
 
--- Puts the hidden track into the one state it is ever allowed to be in:
--- record mode "disable (input monitoring only)", armed, monitoring, no
--- output. Record mode 2 is what makes it structurally impossible for the
--- track to capture anything, whatever the transport is doing, so there is
--- no un-arm dance around takes and nothing here depends on play state.
-function ArmTunerTrack(track)
-    local V = reaper.GetMediaTrackInfo_Value
-    local Set = reaper.SetMediaTrackInfo_Value
-    -- set record mode FIRST: arming a track that is still in a capturing
-    -- record mode, even for an instant, is the one thing worth avoiding
-    if V(track, 'I_RECMODE') ~= 2 then Set(track, 'I_RECMODE', 2) end
-    if V(track, 'B_MAINSEND') ~= 0 then Set(track, 'B_MAINSEND', 0) end
-    if V(track, 'I_RECARM') ~= 1 then Set(track, 'I_RECARM', 1) end
-    if V(track, 'I_RECMON') ~= 1 then Set(track, 'I_RECMON', 1) end
+-- (Re)builds the detector for the ticked inputs. The big window is reopened
+-- if it was showing. Returns false when it failed (the user has been told).
+function RebuildTuner()
+    local master = reaper.GetMasterTrack(0)
+    local _, fx = FindTuner()
+    local big_open = fx and reaper.TrackFX_GetFloatingWindow(master, fx) ~= nil
+    RemoveTuner()
+    GWrite(GB + 9, 0)
+    GWrite(GB + 2, 0)
+    GWrite(GB + 5, 0)
+    T.rate_t0 = nil
+    PublishConfig()
+    T.floor = 1
+    T.hist = {}
+    AddTuner()
+    if T.err then
+        -- report it once: a stale T.err would be shown by the next caller
+        local msg = T.err
+        T.err = nil
+        RemoveTuner()
+        T.on = false
+        reaper.SetExtState(extname, 'is_on', '0', true)
+        SetDisplay('---', 0, false)
+        reaper.MB(msg, box_name, 0)
+        return false
+    end
+    if big_open then
+        _, fx = FindTuner()
+        reaper.TrackFX_Show(master, fx, 3)
+    end
+    is_redraw = true
+    return true
 end
 
--- Keeps the hidden track healthy on the periodic check.
---
--- This deliberately does NOT re-arm on every pass. The track is hidden from
--- the TCP and the mixer, so if the user runs "un-arm all tracks" and it
--- silently armed itself again a second later, they would have no way to see
--- which track was doing it. Un-arming it just means the tuner stops
--- reading, which the box shows plainly, and switching the tuner off and on
--- puts it back.
-function MaintainTunerTrack()
-    local track = T.track
-    if not IsTunerTrack(track) then return end
-    -- Record mode is the safety property, not a preference: restore it even
-    -- if the user changed it, because a capturing record mode on a hidden
-    -- armed track is how you end up with a stray file after a take.
-    if reaper.GetMediaTrackInfo_Value(track, 'I_RECMODE') ~= 2 then
-        reaper.SetMediaTrackInfo_Value(track, 'I_RECMODE', 2)
-    end
-    if reaper.GetMediaTrackInfo_Value(track, 'B_MAINSEND') ~= 0 then
-        reaper.SetMediaTrackInfo_Value(track, 'B_MAINSEND', 0)
+-- Periodic check: put the detector back if it was deleted from the chain,
+-- and never let it delay what the user hears.
+function MaintainTuner()
+    local box = FindTuner()
+    if not box then return RebuildTuner() end
+    if (tonumber(FXParm(box, 'pdc')) or 0) > 0 then
+        ResetLatency(box)
     end
 end
 
-function EnsureTunerTrack()
-    local track = T.track
-    if IsTunerTrack(track) then return track end
-    T.track = nil
-    -- A track this project was saved with, or one an undo brought back.
-    track = FindTunerTrack()
-    if track then
-        T.track = track
-        T.proj = reaper.EnumProjects(-1)
-        -- Re-add the JSFX if it went missing
-        if reaper.TrackFX_GetCount(track) == 0 then
-            InstallJSFX()
-            T.fx = AddTunerFX(track)
-        else
-            T.fx = 0
-        end
-        -- Only write what differs: every write can mark the project as
-        -- modified, and a saved track is usually already right.
-        local V = reaper.GetMediaTrackInfo_Value
-        local Set = reaper.SetMediaTrackInfo_Value
-        ApplyInputRouting(track)
-        -- A track saved by an older build, or edited by hand, can arrive in
-        -- a capturing record mode. Fix that before arming it, not on the
-        -- next periodic pass a second later.
-        ArmTunerTrack(track)
-        if V(track, 'B_SHOWINTCP') ~= 0 then Set(track, 'B_SHOWINTCP', 0) end
-        if V(track, 'B_SHOWINMIXER') ~= 0 then
-            Set(track, 'B_SHOWINMIXER', 0)
-        end
-        return track
-    end
-    return CreateTunerTrack()
-end
-
--- The track can only record ONE contiguous block of inputs, so it takes the
--- block that covers every ticked input (mono, stereo or multichannel) and
--- the detector mixes only the ticked channels inside it.
-function InputRouting()
-    -- nothing ticked: the track listens to no input at all
-    if #T.inputs == 0 then return -1, 2, {} end
-    local lo, hi = T.inputs[1], T.inputs[#T.inputs]
-    local span = hi - lo + 1
-    local mask = {}
-    for _, n in ipairs(T.inputs) do mask[n - lo] = true end
-    if span == 1 then return lo, 2, mask end
-    if span == 2 then return lo | 1024, 2, mask end
-    return lo | 2048, math.min(64, span + span % 2), mask
-end
-
--- Only writes what differs: every write can mark the project as modified.
-function ApplyInputRouting(track)
-    local rec, nchan = InputRouting()
-    local V = reaper.GetMediaTrackInfo_Value
-    local Set = reaper.SetMediaTrackInfo_Value
-    local changed = false
-    if V(track, 'I_NCHAN') ~= nchan then Set(track, 'I_NCHAN', nchan) end
-    if V(track, 'I_RECINPUT') ~= rec then
-        Set(track, 'I_RECINPUT', rec)
-        changed = true
-    end
-    return changed
+function MonitoringBypassed()
+    return reaper.GetToggleCommandState(41884) == 1
 end
 
 -- Everything the detector and the big window read from the script.
 -- Cheap, so it is simply re-sent once a second as well as on change.
 function PublishConfig()
-    local _, _, mask = InputRouting()
-    local n = 0
-    for k = 0, 63 do
-        GWrite(GB + 40 + k, mask[k] and 1 or 0)
-        if mask[k] then n = n + 1 end
-    end
+    local n = #T.inputs
+    for k = 0, 63 do GWrite(GB + 40 + k, k < n and 1 or 0) end
     GWrite(GB + 39, n)
     GWrite(GB + 30, O.range)
     GWrite(GB + 31, O.flats and 1 or 0)
@@ -1483,9 +1438,8 @@ end
 
 function SetTunerInputs(list)
     table.sort(list)
-    if #list > 0 and list[#list] - list[1] + 1 > 64 then
-        reaper.MB('The ticked inputs must fit within 64 channels of each \z
-            other.', box_name, 0)
+    if #list > 64 then
+        reaper.MB('Up to 64 inputs can be ticked.', box_name, 0)
         return
     end
     T.inputs = list
@@ -1493,12 +1447,7 @@ function SetTunerInputs(list)
         #list > 0 and table.concat(list, ',') or 'none', true)
     PublishConfig()
     T.hist = {}
-    local track = T.track
-    if IsTunerTrack(track) and ApplyInputRouting(track) then
-        -- Re-arm so REAPER picks up the new input
-        reaper.SetMediaTrackInfo_Value(track, 'I_RECARM', 0)
-        reaper.SetMediaTrackInfo_Value(track, 'I_RECARM', 1)
-    end
+    if T.on then RebuildTuner() end
 end
 
 --------------------------------- Pitch math --------------------------------
@@ -1636,6 +1585,13 @@ end
 
 --------------------------------- Polling -----------------------------------
 
+-- True when REAPER runs another build of the detector than this script wants
+-- (0 = the detector has not reported yet).
+function IsOldBuild()
+    local build = GRead(GB + 5)
+    return build ~= 0 and build ~= tonumber(JSFX_VERSION)
+end
+
 function ReadTuner()
     local time = reaper.time_precise()
 
@@ -1652,7 +1608,7 @@ function ReadTuner()
         T.rate_t0, T.rate_b0 = time, beat
     end
 
-    -- JSFX is not running (deleted track, bypassed fx, audio engine off...)
+    -- JSFX is not running (bypassed FX, audio engine off...)
     if time > T.last_beat_time + 1.5 then
         T.hist = {}
         return SetDisplay('---', 0, false)
@@ -1660,7 +1616,7 @@ function ReadTuner()
 
     -- REAPER served a cached build of the detector: say so instead of
     -- silently reporting whatever that build happens to write
-    if GRead(GB + 5) ~= tonumber(JSFX_VERSION) then
+    if IsOldBuild() then
         T.hist = {}
         return SetDisplay('old', 0, false)
     end
@@ -1803,7 +1759,7 @@ local function Verdict()
     if #T.inputs == 0 then
         return 'NO INPUT IS TICKED', 'Tick at least one input in the settings window (Input tab).'
     end
-    if GRead(GB + 5) ~= tonumber(JSFX_VERSION) then
+    if IsOldBuild() then
         return 'REAPER is running an OLD cached build of the detector',
             'Reinstall from ReaPack, or restart REAPER.'
     end
@@ -1813,9 +1769,14 @@ local function Verdict()
             'Switch the tuner off and on again. If it comes back, tell me:\n' ..
             'the setting is not reaching the detector.'
     end
+    if MonitoringBypassed() then
+        return 'the monitoring FX are BYPASSED',
+            'Run the action "Monitoring FX: Toggle bypass".'
+    end
     if (T.rate or 0) < 1 then
         return 'the detector is NOT RUNNING',
-            'The audio engine may be off, the FX bypassed, or the track gone.'
+            'The audio engine may be off, or "Lyx Tuner" offline in View >\n' ..
+            'Monitoring FX.'
     end
     -- A confirmed note is stronger evidence than a peak accumulator that
     -- has just started or reset. The three evidence slots are published
@@ -1826,7 +1787,7 @@ local function Verdict()
     if dB(peak5) < -60 then
         return 'NO AUDIO is reaching the detector',
             'Nothing above -60 dBFS in the last 5 seconds, so this is not the\n' ..
-            'detector: it is routing. Check the input in the right click menu,\n' ..
+            'detector: it is routing. Check the ticked inputs in the settings,\n' ..
             'and that your interface really has the guitar on that input.\n' ..
             'Play something and run this again - the numbers below cover the\n' ..
             'last 5 seconds, so you can put the guitar down first.'
@@ -1854,8 +1815,7 @@ local function Verdict()
 end
 
 function ShowTunerStatus()
-    local track = T.track
-    local valid = IsTunerTrack(track)
+    local box, fx = FindTuner()
     local rms = GRead(GB + 4)
     local verdict, advice = Verdict()
 
@@ -1864,10 +1824,8 @@ function ShowTunerStatus()
         '>>> %s\n%s%s' ..
         'listening to     : %s\n' ..
         'tuner on         : %s\n' ..
-        'track valid      : %s\n' ..
-        'fx count         : %s\n' ..
-        'rec arm/mon/mode : %s / %s / %s\n' ..
-        'rec input        : %s   (+1024 stereo, +2048 multichannel)\n' ..
+        'detector loaded  : %s\n' ..
+        'added latency    : %s samples   (must be 0)\n' ..
         'ticked inputs    : %s\n' ..
         '\n' ..
         'JSFX build running: %s   (script expects %s)  %s\n' ..
@@ -1897,21 +1855,18 @@ function ShowTunerStatus()
             verdict,
             advice ~= '' and (advice .. '\n') or '',
             '\n',
-            'its own hidden track (follows the active tab)',
-            tostring(T.on), tostring(valid),
-            valid and reaper.TrackFX_GetCount(track) or 'n/a',
-            valid and reaper.GetMediaTrackInfo_Value(track, 'I_RECARM') or '?',
-            valid and reaper.GetMediaTrackInfo_Value(track, 'I_RECMON') or '?',
-            valid and reaper.GetMediaTrackInfo_Value(track, 'I_RECMODE') or '?',
-            valid and reaper.GetMediaTrackInfo_Value(track, 'I_RECINPUT') or '?',
+            'hardware inputs, through the monitoring FX chain',
+            tostring(T.on), tostring(fx ~= nil),
+            box and FXParm(box, 'pdc') or '?',
             (function()
                 local t = {}
                 for i, n in ipairs(T.inputs) do t[i] = n + 1 end
                 return #t > 0 and table.concat(t, ', ') or 'none'
             end)(),
             GRead(GB + 5), JSFX_VERSION,
-            GRead(GB + 5) == tonumber(JSFX_VERSION) and 'OK'
-                or '*** MISMATCH: REAPER is running an old cached build ***',
+            IsOldBuild() and
+                '*** MISMATCH: REAPER is running an old cached build ***'
+                or 'OK',
             GRead(GB + 6), GRead(GB + 7), GRead(GB + 8), T.low_hz,
             GRead(GB + 28), GRead(GB + 29),
             GRead(GB + 28) ~= T.low_hz and '  *** MISMATCH ***' or '',
@@ -1935,26 +1890,13 @@ end
 -- centres it on the REAPER window (REAPER itself remembers wherever the
 -- user drags it afterwards).
 function OpenBigTuner()
-    if T.on then FollowActiveProject() end
     if not T.on then SetTunerEnabled(true) end
+    if not T.on then return end
+    if not FindTuner() and not RebuildTuner() then return end
 
-    local track = T.track
-    if not IsTunerTrack(track) then
-        track = EnsureTunerTrack()
-    end
-    -- Report and clear any error rather than leaving it set: a stale T.err
-    -- was being shown by the NEXT thing that looked at it, long after the
-    -- problem was fixed, and it also short circuited switching the tuner on.
-    if T.err then
-        reaper.MB(T.err, box_name, 0)
-        T.err = nil
-        SetTunerEnabled(false)
-        return
-    end
-    if not track then return end
-    local fx = FindTunerFX(track)
-    if fx < 0 then return end
-
+    local track = reaper.GetMasterTrack(0)
+    local _, fx = FindTuner()
+    if not fx then return end
     reaper.TrackFX_Show(track, fx, 3)
 
     if not T.big_placed and reaper.TrackFX_GetFloatingWindow then
@@ -1985,102 +1927,56 @@ function SetTunerEnabled(enable)
     T.last_beat = -1
     T.last_beat_time = reaper.time_precise()
     if enable then
-        AttachGmem(GMEM_NAME)
-        PublishConfig()
-        -- Exactly one detector, one publisher. A track left in THIS project
-        -- by a previous session is adopted where it sits rather than
-        -- deleted and recreated at the end of the track list: re-using it
-        -- is both tidier to look at and one fewer change to the project.
-        -- EnsureTunerTrack does the adopting, so the saved track goes
-        -- through the same checks (input, arm, hidden) as any other.
-        RemoveAllTunerTracks(FindTunerTrack())
-        GWrite(GB + 9, 0)
-        T.floor = 1
-        EnsureTunerTrack()
-        if T.err then
-            reaper.MB(T.err, box_name, 0)
-            T.err = nil
-            T.on = false
-            reaper.SetExtState(extname, 'is_on', '0', true)
-            -- undo everything the failed attempt did, or a half made track
-            -- is left in the project with the tuner reporting it is off
-            RemoveAllTunerTracks()
-        end
-        SetDisplay('---', 0, false)
+        if not RebuildTuner() then return end
     else
-        RemoveAllTunerTracks()
-        SetDisplay('---', 0, false)
+        RemoveTuner()
     end
+    SetDisplay('---', 0, false)
     is_redraw = true
 end
 
--- Moves the tuner into the project tab the user is looking at now. Lyx: the
--- on/off state is global, so this runs on its own whenever the active tab
--- changes. The big window is reopened if it was showing.
-function MoveTunerHere()
-    local big_open = IsTunerTrack(T.track) and T.fx and
-        reaper.TrackFX_GetFloatingWindow(T.track, FindTunerFX(T.track)) ~= nil
-    RemoveAllTunerTracks()
-    GWrite(GB + 9, 0)
-    T.floor = 1
-    T.hist = {}
-    EnsureTunerTrack()
-    if big_open and not T.err then
-        local fx = FindTunerFX(T.track)
-        if fx >= 0 then reaper.TrackFX_Show(T.track, fx, 3) end
-    end
-    if T.err then
-        reaper.MB(T.err, box_name, 0)
-        T.err = nil
-        SetTunerEnabled(false)
-    end
-    is_redraw = true
-end
-
--- A project saved while the tuner was on carries the hidden track. When the
--- tuner is off that track does nothing, and the user cannot see it in the
--- TCP or the mixer to remove it themselves, so it is ours to clean up.
+-- Versions before 1.1 listened through a hidden track, and projects saved
+-- back then still carry one. The user cannot see it to remove it, so it is
+-- ours to clean up.
 --
 -- The catch is that deleting a track marks the project as modified, and
--- doing that to a project somebody just opened would produce exactly the
--- "save changes?" prompt this script goes out of its way to avoid. So the
--- sweep waits until the project is already modified by something the user
--- did. Then it costs nothing: the prompt was coming anyway, and whenever
--- they do save, the leftover is already gone.
-function SweepOrphanTracks()
+-- doing that to a project somebody just opened would produce a needless
+-- "save changes?" prompt. So the sweep waits until the project is already
+-- modified by something the user did: the prompt was coming anyway, and
+-- whenever they do save, the leftover is already gone.
+function SweepOldTracks()
     local proj = reaper.EnumProjects(-1)
     local cnt = reaper.CountTracks(0)
     -- nothing can have changed since the last look
-    if proj == T.swept_proj and cnt == T.swept_cnt then return 0 end
-    if reaper.IsProjectDirty(0) == 0 then return 0 end
-    T.swept_proj, T.swept_cnt = proj, cnt
+    if proj == T.swept_proj and cnt == T.swept_cnt then return end
+    if reaper.IsProjectDirty(0) == 0 then return end
 
-    local removed = 0
     for i = cnt - 1, 0, -1 do
         local track = reaper.GetTrack(0, i)
-        if track and track ~= T.track and
-            reaper.GetSetMediaTrackInfo_String(track,
-                'P_EXT:' .. TRACK_TAG, '', false) then
+        if reaper.GetSetMediaTrackInfo_String(track, 'P_EXT:LYX_TUNER', '',
+            false) then
             reaper.PreventUIRefresh(1)
+            -- it may be the track that closes a folder: hand that on, or the
+            -- tracks below would fall into the folder
+            local depth = reaper.GetMediaTrackInfo_Value(track,
+                'I_FOLDERDEPTH')
+            local prev = i > 0 and reaper.GetTrack(0, i - 1)
+            if prev and depth < 0 then
+                reaper.SetMediaTrackInfo_Value(prev, 'I_FOLDERDEPTH', depth +
+                    reaper.GetMediaTrackInfo_Value(prev, 'I_FOLDERDEPTH'))
+            end
             reaper.DeleteTrack(track)
             reaper.PreventUIRefresh(-1)
-            removed = removed + 1
+            reaper.TrackList_AdjustWindows(false)
         end
     end
-    if removed > 0 then
-        reaper.TrackList_AdjustWindows(false)
-        T.swept_cnt = reaper.CountTracks(0)
-    end
-    return removed
+    T.swept_proj, T.swept_cnt = proj, reaper.CountTracks(0)
 end
 
--- One periodic pass: poll the detector, keep the track healthy, and park
--- the tuner when the user is looking at a different project tab. Lives here
--- rather than inline in Main so it can be driven directly by the tests.
 -- Keeps the companion action's toolbar button honest, whatever changed the
 -- tuner's state - the fork, the menu, a project tab switch, quitting.
 function PublishLive()
-    local live = TunerIsLive() and 1 or 0
+    local live = T.on and 1 or 0
     if live == T.pub_live then return end
     T.pub_live = live
     reaper.SetExtState(extname, 'is_live', tostring(live), false)
@@ -2101,7 +1997,7 @@ function SetToggleActionState(on)
 end
 
 -- The companion toggle action cannot switch the tuner on by itself: the
--- track has to be created by the script that owns it. So it leaves a
+-- detector is created by the script that owns it. So it leaves a
 -- request here and we service it on the next pass.
 function ServiceToggleRequest(time)
     -- tell the toggle action we are alive, and what state we are in
@@ -2181,8 +2077,6 @@ function TunerTick()
 
     ServiceToggleRequest(time)
 
-    if T.on then FollowActiveProject() end
-
     if T.on and time > T.poll_time + 0.02 then
         T.poll_time = time
         ReadTuner()
@@ -2196,10 +2090,8 @@ function TunerTick()
         is_redraw = true
     end
 
-    if not T.on then
-        SweepOrphanTracks()
-        return
-    end
+    SweepOldTracks()
+    if not T.on then return end
 
     -- Re-assert the settings the detector needs. They are written when they
     -- change, but a single lost write would leave the detector analysing a
@@ -2207,37 +2099,12 @@ function TunerTick()
     -- you go looking.
     PublishConfig()
 
-    if not IsTunerTrack(T.track) then
-        EnsureTunerTrack()
-        if T.err then
-            reaper.MB(T.err, box_name, 0)
-            T.err = nil
-            SetTunerEnabled(false)
-            return
-        end
-    end
-    MaintainTunerTrack()
+    MaintainTuner()
 end
 
--- Lyx: the tuner is global. When the user switches to another project tab
--- (or the tuner's tab was closed), the hidden track moves with them.
-function FollowActiveProject()
-    if T.on and T.proj ~= nil and reaper.EnumProjects(-1) ~= T.proj then
-        MoveTunerHere()
-    end
-end
-
--- What the hover tooltip says. Worth a little care: the hidden track is
--- deliberately not re-armed behind the user's back, so if they un-arm
--- everything the tuner goes quiet and this is where they find out why.
 function TunerTooltip()
-    if T.on then
-        local track = T.track
-        if IsTunerTrack(track)
-            and reaper.GetMediaTrackInfo_Value(track, 'I_RECARM') ~= 1 then
-            return 'Tuner track is not record armed - switch the tuner off \z
-                and on to fix it'
-        end
+    if T.on and MonitoringBypassed() then
+        return 'Monitoring FX are bypassed'
     end
     return 'Toggle tuner (right click for settings)'
 end
@@ -3504,7 +3371,7 @@ function DrawBitmap(bm, w, h)
         local on_color, on_alpha = C.icon_on.c | alpha, C.icon_on.a
         local off_color, off_alpha = C.icon_off.c | alpha, C.icon_off.a
 
-        local live = TunerIsLive()
+        local live = T.on
         local dot_alpha = live and on_alpha or off_alpha
         local dot_color = live and on_color or off_color
         if prev_is_snap_hovered then
@@ -3524,7 +3391,7 @@ function DrawBitmap(bm, w, h)
     -- ------------------------------------------------------------------
     -- Lyx: note | horizontal ruler with a needle | cents
     -- ------------------------------------------------------------------
-    local live = TunerIsLive() and T.has_pitch
+    local live = T.on and T.has_pitch
     local text_color = C.text.c | alpha
     local mute_color = ((L and L.mute) or 0x787878) | alpha
 
@@ -3999,9 +3866,6 @@ local function TabInput(ctx)
         return
     end
     DT = DT or require('_lib._Lyx_DragToggle')
-    G.dim_text(ctx, 'Tick every input to listen to (they are mixed together). \z
-        Press a box and drag up or down to set many at once, like solo / mute \z
-        in a mixer; drag back to undo.')
     local on = {}
     for i = 0, num - 1 do on[i] = false end
     for _, n in ipairs(T.inputs) do on[n] = true end
@@ -5760,8 +5624,7 @@ function Exit()
     reaper.SetToggleCommandState(sec, cmd, 0)
     reaper.RefreshToolbar2(sec, cmd)
 
-    -- Removal is by tag, so nothing the user made is ever deleted.
-    RemoveAllTunerTracks()
+    RemoveTuner()
 
     if bitmap then reaper.JS_LICE_DestroyBitmap(bitmap) end
     if snap_bitmap then reaper.JS_LICE_DestroyBitmap(snap_bitmap) end
@@ -5837,11 +5700,30 @@ end
 
 
 
--- Restore the tuner state from the last session. A fresh install starts
--- OFF on purpose: switching the tuner on inserts a track, which marks the
--- project as modified, and nobody should get a "save changes?" prompt from
--- a script they only just installed and have not used yet.
-SetTunerEnabled(reaper.GetExtState(extname, 'is_on') == '1')
+-- Restore the tuner state from the last session. While REAPER is still
+-- starting up the monitoring FX chain refuses new FX for a fraction of a
+-- second, so wait until it accepts one (or give up and let it report why).
+do
+    local t0 = reaper.time_precise()
+    local function Restore()
+        if T.on then return end -- switched on by hand meanwhile
+        local master = reaper.GetMasterTrack(0)
+        local at = reaper.TrackFX_AddByName(master, 'Container', true,
+            -1000 - reaper.TrackFX_GetRecCount(master))
+        if at >= 0 then
+            reaper.TrackFX_Delete(master, MON + at)
+        elseif reaper.time_precise() < t0 + 10 then
+            return reaper.defer(Restore)
+        end
+        RemoveTuner() -- left behind if REAPER quit unexpectedly
+        SetTunerEnabled(true)
+    end
+    if reaper.GetExtState(extname, 'is_on') == '1' then
+        Restore()
+    else
+        RemoveTuner()
+    end
+end
 
 reaper.atexit(Exit)
 reaper.defer(Main)
