@@ -10,16 +10,18 @@
       C.start_backup(paths)             -- gzip the projects about to change
       C.rewrite_rpp(...)                -- after conversion: point projects at the new files
       C.trash(paths)                    -- Finder trash
+      C.move(paths, root, dest)         -- or into a folder, keeping each file's place
 ]]
 
 local C = {}
 
-C.MIN_VIDEO = 500 * 1024 * 1024
 -- Wall clock for the frame budget. REAPER sets time_precise: os.clock is CPU time, which runs many
 -- times too fast while other threads are busy.
 C.clock = os.clock
 C.AUDIO = { wav = 1, wave = 1, aif = 1, aiff = 1, flac = 1, mp3 = 1, ogg = 1, wv = 1, m4a = 1, caf = 1 }
 C.VIDEO = { mp4 = 1, mov = 1 }
+-- uncompressed formats that can be packed losslessly (FLAC / WavPack)
+C.PCM = { wav = 1, wave = 1, aif = 1, aiff = 1 }
 
 -- ---------------------------------------------------------------- paths
 local function ext(p) return (p:match("%.([^./\\]+)$") or ""):lower() end
@@ -410,13 +412,18 @@ local function run_scan(s)
     -- per-environment analysis
     for _, e in ipairs(envs) do
         tick(s)
-        local used, dirs_of, maybe = {}, {}, {}
+        local used, dirs_of, maybe, flags, cross = {}, {}, {}, {}, {}
+        local function flag(k, name, v) flags[k] = flags[k] or {}; flags[k][name] = v or true end
+        -- each note has `go`: the path of the row it is about
         local c = e.concerns
-        c.missing, c.ambig, c.cross, c.fx, c.shared, c.byname, c.unreadable = {}, {}, {}, {}, {}, {}, {}
+        c.missing, c.ambig, c.fx, c.shared, c.byname, c.unreadable = {}, {}, {}, {}, {}, {}
         local media_dirs, render_dirs = {}, {}
         for _, r in ipairs(e.rpps) do
-            if r.unreadable then c.unreadable[#c.unreadable + 1] = { rpp = r.rel } end
-            for _, f in ipairs(r.fx) do c.fx[#c.fx + 1] = { rpp = r.rel, file = f.rel } end
+            if r.unreadable then
+                c.unreadable[#c.unreadable + 1] = { rpp = r.rel, go = r.path }
+                flag(r.file.key, "unreadable")
+            end
+            for _, f in ipairs(r.fx) do c.fx[#c.fx + 1] = { rpp = r.rel, file = f.rel, go = f.path } end
             local rp = r.rp ~= "" and join(r.dir, r.rp) or r.dir
             media_dirs[rp:lower()] = true
             if r.render ~= "" then
@@ -427,12 +434,14 @@ local function run_scan(s)
             end
             for _, ref in ipairs(r.refs) do
                 if ref.kind == "missing" then
-                    c.missing[#c.missing + 1] = { rpp = r.rel, ref = ref.ref }
+                    c.missing[#c.missing + 1] = { rpp = r.rel, ref = ref.ref, go = r.path }
                     maybe[base(ref.ref):lower()] = true
+                    flag(r.file.key, "missing", ((flags[r.file.key] or {}).missing or 0) + 1)
                 elseif ref.kind == "ambig" then
-                    c.ambig[#c.ambig + 1] = { rpp = r.rel, ref = ref.ref, n = #ref.targets }
+                    c.ambig[#c.ambig + 1] = { rpp = r.rel, ref = ref.ref, n = #ref.targets, go = r.path }
                     maybe[base(ref.ref):lower()] = true
                     for _, t in ipairs(ref.targets) do
+                        flag(t.key, "ambig")
                         used[t.key] = used[t.key] or { rpps = {}, n = 0, wave = false }
                         used[t.key].n = used[t.key].n + 1
                         used[t.key].keep = true
@@ -447,11 +456,11 @@ local function run_scan(s)
                         dirs_of[t.key] = dirs_of[t.key] or {}
                         dirs_of[t.key][r.dir] = true
                         if ref.kind == "name" then
-                            c.byname[#c.byname + 1] = { rpp = r.rel, ref = ref.ref, file = t.rel }
+                            c.byname[#c.byname + 1] = { rpp = r.rel, ref = ref.ref, file = t.rel, go = t.path }
+                            flag(t.key, "byname")
                         end
-                        if t.path:sub(1, #r.dir + 1) ~= r.dir .. "/" then
-                            c.cross[#c.cross + 1] = { rpp = r.rel, file = t.rel }
-                        end
+                        -- stored beside another project: shared, like a file several folders use
+                        if t.path:sub(1, #r.dir + 1) ~= r.dir .. "/" then cross[t.key] = true end
                     end
                 end
             end
@@ -459,8 +468,12 @@ local function run_scan(s)
         for k, d in pairs(dirs_of) do
             local n = 0
             for _ in pairs(d) do n = n + 1 end
-            if n > 1 then c.shared[#c.shared + 1] = { file = fileset[k].rel, n = n } end
+            if n > 1 or cross[k] then
+                c.shared[#c.shared + 1] = { file = fileset[k].rel, n = n, go = fileset[k].path }
+                flag(k, "shared")
+            end
         end
+        table.sort(c.shared, function(a, b) return a.file < b.file end)
 
         local function under(set)
             local memo = {}
@@ -485,27 +498,30 @@ local function run_scan(s)
         local risky = #c.missing > 0 or #c.ambig > 0 or #c.unreadable > 0 or not has_perl
         e.risky = risky
 
+        -- every file is listed, in one kind: project | undo | bak | convert | used | unused | other
         for _, f in ipairs(e.files) do
             local u = used[f.key]
-            local it
-            if C.VIDEO[f.ext] and f.size >= C.MIN_VIDEO then
-                it = { kind = "video", refs = u and u.n or 0, checked = true }
-            elseif in_fx[f.key] then
-                -- an FX loads it: neither unused nor safe to rename
-            elseif f.ext == "wav" and u and u.wave and not u.keep then
-                it = { kind = "wav", refs = u.n, checked = #c.unreadable == 0 }
-            elseif C.AUDIO[f.ext] and not u and not maybe[base(f.path):lower()] then
-                it = { kind = "unused", refs = 0, checked = (not risky) and in_media(f) and not in_render(f) }
-            elseif f.ext == "rpp-undo" then
-                it = { kind = "undo", refs = 0, checked = false }
-            elseif f.ext == "rpp-bak" then
-                it = { kind = "bak", refs = 0, checked = false }
+            local it = { kind = "other", checked = false, refs = u and u.n or 0, flags = flags[f.key] or {},
+                         media = C.AUDIO[f.ext] and "audio" or (C.VIDEO[f.ext] and "video") or nil }
+            if in_fx[f.key] then it.flags.fx = true end
+            if f.ext == "rpp" then it.kind = "project"
+            elseif f.ext == "rpp-undo" then it.kind = "undo"
+            elseif f.ext == "rpp-bak" then it.kind = "bak"
+            elseif u or in_fx[f.key] then
+                -- an FX loads it, or it is used some other way: used, but not safe to rename
+                if C.PCM[f.ext] and u and u.wave and not u.keep and not in_fx[f.key] then
+                    it.kind, it.checked = "convert", #c.unreadable == 0
+                else
+                    it.kind = "used"
+                end
+            elseif it.media then
+                it.kind = "unused"
+                if maybe[base(f.path):lower()] then it.flags.maybe = true      -- might be what a project misses
+                else it.checked = (not risky) and in_media(f) and not in_render(f) end
             end
-            if it then
-                it.path, it.rel, it.size, it.env, it.mtime = f.path, f.rel, f.size, e, f.mtime or 0
-                if e.locked then it.checked = false end
-                e.items[#e.items + 1] = it
-            end
+            it.path, it.rel, it.size, it.env, it.mtime = f.path, f.rel, f.size, e, f.mtime or 0
+            if e.locked then it.checked = false end
+            e.items[#e.items + 1] = it
         end
         table.sort(e.items, function(a, b) return a.rel < b.rel end)
         coroutine.yield()
@@ -540,7 +556,7 @@ end
 
 -- ---------------------------------------------------------------- conversion
 local CONVERT_SH = [[#!/bin/bash
-# $1 = source wav, $2 = destination without extension
+# $1 = source wav / aiff, $2 = destination without extension
 src="$1"; base="$2"
 FF="${SLIM_FFMPEG:-ffmpeg}"; FP="${SLIM_FFPROBE:-ffprobe}"
 OUT="$SLIM_RESULT"
@@ -551,8 +567,8 @@ info=$("$FP" -v error -select_streams a:0 -show_entries stream=codec_name,channe
 codec=$(printf '%s\n' "$info" | sed -n 's/^codec_name=//p')
 ch=$(printf '%s\n' "$info" | sed -n 's/^channels=//p')
 case "$codec" in
-  pcm_s16le|pcm_s24le) if [ "${ch:-0}" -le 8 ]; then fmt=flac; ext=flac; else fmt=wavpack; ext=wv; fi ;;
-  pcm_s32le|pcm_f32le|pcm_u8) fmt=wavpack; ext=wv ;;
+  pcm_s16le|pcm_s24le|pcm_s16be|pcm_s24be) if [ "${ch:-0}" -le 8 ]; then fmt=flac; ext=flac; else fmt=wavpack; ext=wv; fi ;;
+  pcm_s32le|pcm_f32le|pcm_s32be|pcm_f32be|pcm_u8) fmt=wavpack; ext=wv ;;
   *) fail "codec $codec" ;;
 esac
 dst="${base}.${ext}"; n=1
@@ -707,6 +723,22 @@ function C.range_select(order, a, b, value, set)
         if set then set(order[i], value) else order[i].checked = value end
     end
     return true
+end
+
+-- ---------------------------------------------------------------- move
+-- Moves files into dest, each keeping its place under root (v1/Media/a.wav -> dest/v1/Media/a.wav),
+-- so files of the same name never meet. Never overwrites. Returns the paths that are still there.
+function C.move(paths, root, dest)
+    local cmds = {}
+    for _, p in ipairs(paths) do
+        local rel = p:sub(1, #root + 1) == root .. "/" and p:sub(#root + 2) or base(p)
+        local to = dest .. "/" .. rel
+        cmds[#cmds + 1] = "/bin/mkdir -p " .. q(dir(to)) .. " && /bin/mv -n " .. q(p) .. " " .. q(to)
+    end
+    if #cmds > 0 then os.execute("/bin/sh -c " .. q(table.concat(cmds, "\n")) .. " >/dev/null 2>&1") end
+    local left = {}
+    for _, p in ipairs(paths) do if fexists(p) then left[#left + 1] = p end end
+    return left
 end
 
 -- ---------------------------------------------------------------- trash

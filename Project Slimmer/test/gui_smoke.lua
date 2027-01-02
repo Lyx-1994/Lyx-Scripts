@@ -35,16 +35,16 @@ local seen, last_title, store = {}, nil, {}
 local sel_n, sel_frame, labels = 0, -1, {}
 local act_n, act_frame = 0, -1
 local kind_boxes, last_box, kind_hit, kind_state = 0, nil, nil, {}
--- Rows (sorted by size): 1 environment, 2 folder, 3 clip.mp4, 4 f.wav, 5 a.wav, 6 unused.wav
+-- Rows (sorted by size): 1 environment, 2 v1, 3 Media, 4 clip.mp4, 5 f.wav, 6 a.wav, 7 unused.wav, 8 v1.RPP, 9 v2, 10 v2.RPP
 -- 40 click clip | 44 shift-click unused (range clip..unused off) | 46 Deselect all | 48 command-click a (only a)
 -- 52 sort Newest (a, clip, f, unused) | 54 press clip, drag to unused (clip, f, unused on)
 -- 60 press the environment box, drag to row 3 (all off) | 66 same again (all on)
-local act = { [40] = 3, [44] = 6, [48] = 5, [54] = 4, [60] = 1, [66] = 1 }
+local act = { [40] = 4, [44] = 7, [48] = 6, [54] = 5, [60] = 1, [66] = 1 }
 local mods_at = { [44] = 1, [48] = 2 }
 local down = {}
 for _, f in ipairs({ 54, 55, 56, 57, 60, 61, 62, 66, 67, 68, 72, 75 }) do down[f] = true end
 local function mouse_y_at(f)
-    if f >= 54 and f <= 58 then return 153 end     -- centre of row 6
+    if f >= 54 and f <= 58 then return 179 end     -- centre of row 7
     if f >= 60 and f <= 69 then return 75 end      -- centre of row 3
     return 0
 end
@@ -84,7 +84,10 @@ setmetatable(R, { __index = function(_, name)
             end
             return false, a[3]
         end
-        if n == "BeginCombo" then return frame == 33 or frame == 52 end
+        if n == "BeginCombo" then
+            if a[2] == "##kinds" then return frame >= 70 and frame <= 78 end      -- the kind column, open
+            return frame == 33 or frame == 52
+        end
         if n == "GetKeyMods" then return mods_at[frame] or 0 end
         if n == "Mod_Shift" then return 1 end
         if n == "Mod_Ctrl" then return 2 end
@@ -106,6 +109,7 @@ setmetatable(R, { __index = function(_, name)
             labels[frame][#labels[frame] + 1] = a[2]
             if frame == 30 and sel_n == 1 then return true, false end   -- open the environment
             if frame == 31 and sel_n == 2 then return true, false end   -- open its first folder
+            if frame == 32 and sel_n == 3 then return true, false end   -- and the Media folder in it
             if (frame == 33 and a[2] == "Largest") or (frame == 52 and a[2] == "Newest") then return true, false end
             return false, false
         end
@@ -181,6 +185,13 @@ while frame < 20000 do
     main({})
     -- the scan runs in the background: hold the clock until the list is up
     while frame == 3 and not seen["Rescan"] do os.execute("sleep 0.02"); main({}) end
+    -- Rescan from the list: the rest of that frame must not read the new, empty scan
+    if frame == 3 then
+        pressed["Rescan"] = true
+        main({})
+        seen["Rescan"] = nil
+        while not seen["Rescan"] do os.execute("sleep 0.02"); main({}) end
+    end
     if last_title == "Done" or last_title == "Cancelled" or last_title == "Error" then break end
     for _, st in ipairs(steps) do
         if seen[st.when] == frame and frame >= (st.min or 0) then pressed[st.press] = true; st.when = "__done__" end
@@ -197,7 +208,7 @@ assert(confirmed, "second confirmation was shown")
 local function has(frame_no, pat)
     for _, l in ipairs(labels[frame_no] or {}) do if l:find(pat) then return true end end
 end
-assert(has(31, "^songA$") and has(31, "v1/Media"), "dir row is relative to its environment")
+assert(has(31, "^songA$") and has(31, "^v1$"), "dir row is relative to its environment")
 assert(not has(31, "songA/") and not has(32, "songA/"), "environment folder not shown twice")
 -- sort by size: the 600 MB video comes before the wav files
 local order = labels[36] or {}

@@ -73,24 +73,27 @@ local s = scan()
 local A, B, Z = env(s, "songA"), env(s, "songB"), env(s, "冷歌")
 assert(A and B and Z, "envs")
 local ia = items(A)
-assert(ia["a.wav"].kind == "wav" and ia["a.wav"].refs == 2, "a.wav shared by v1+v2")
-assert(ia["f32.wav"].kind == "wav" and ia["f32.wav"].refs == 2, "f32.wav found by name from the old absolute path")
-assert(ia["c.wav"].kind == "wav")
+assert(ia["a.wav"].kind == "convert" and ia["a.wav"].refs == 2, "a.wav shared by v1+v2")
+assert(ia["f32.wav"].kind == "convert" and ia["f32.wav"].refs == 2, "f32.wav found by name from the old absolute path")
+assert(ia["c.wav"].kind == "convert")
 assert(ia["unused.wav"].kind == "unused", "unused.wav")
 assert(not ia["unused.wav"].checked, "env has a missing ref -> unused not pre-checked")
-assert(ia["clip.mp4"].kind == "video" and ia["clip.mp4"].checked)
+assert(ia["clip.mp4"].kind == "unused" and not ia["clip.mp4"].checked, "unused video is unused media")
 assert(ia["songA_v2.RPP-undo"].kind == "undo" and not ia["songA_v2.RPP-undo"].checked)
-assert(#A.concerns.cross >= 1 and #A.concerns.byname == 1 and #A.concerns.shared >= 1, "concerns songA")
+assert(#A.concerns.byname == 1 and #A.concerns.shared >= 1, "concerns songA")
 assert(#A.concerns.missing == 1, "none.mp3 missing")
 assert(#B.concerns.missing == 1 and not items(B)["unused2.wav"].checked, "songB ghost")
 assert(Z.locked and items(Z)["z.wav"].checked == false, "locked env")
 local ic = items(env(s, "songC"))
-assert(ic["used.wav"].kind == "wav" and ic["used.wav"].checked, "plain use is converted")
-assert(not ic["kick.wav"] and not ic["大鼓.wav"], "audio only an FX loads is left alone")
-assert(not ic["inboth.wav"], "used on a track and by an FX: not converted")
-assert(not ic["asvideo.wav"], "also used as another source type: not converted")
-assert(ic["cafe\u{301}.wav"].kind == "wav", "same name, composed differently: used, not unused")
-assert(ic["linked.wav"].kind == "wav", "used through a link: used, not unused")
+assert(ic["used.wav"].kind == "convert" and ic["used.wav"].checked, "plain use is converted")
+assert(ic["kick.wav"].kind == "used" and ic["kick.wav"].flags.fx and ic["大鼓.wav"].kind == "used", "audio only an FX loads is used")
+assert(ic["inboth.wav"].kind == "used" and not ic["inboth.wav"].checked, "used on a track and by an FX: not converted")
+assert(ic["asvideo.wav"].kind == "used", "also used as another source type: not converted")
+assert(ic["songC.rpp"].kind == "project" and not ic["songC.rpp"].checked, "projects are listed, never ticked")
+assert(ia["f32.wav"].flags.byname and ia["a.wav"].flags.shared, "flags on the file")
+assert(items(A)["songA_v2.RPP"].flags.missing == 1, "missing count on the project")
+assert(ic["cafe\u{301}.wav"].kind == "convert", "same name, composed differently: used, not unused")
+assert(ic["linked.wav"].kind == "convert", "used through a link: used, not unused")
 assert(ic["spare.wav"].kind == "unused" and ic["spare.wav"].checked)
 assert(ic["final.wav"].kind == "unused" and not ic["final.wav"].checked, "render folder isn't ticked")
 assert(#env(s, "songC").concerns.fx == 3)
@@ -100,7 +103,7 @@ print("scan ok")
 -- convert ------------------------------------------------------------------
 local jobs = {}
 for _, it in ipairs(A.items) do
-    if it.kind == "wav" then jobs[#jobs + 1] = { src = it.path, base = it.path:gsub("%.[^.]*$", "") } end
+    if it.kind == "convert" then jobs[#jobs + 1] = { src = it.path, base = it.path:gsub("%.[^.]*$", "") } end
 end
 assert(#jobs == 3)
 local h = assert(C.start_convert(jobs))
@@ -154,7 +157,7 @@ print("rewrite ok")
 local s2 = scan()
 local A2 = env(s2, "songA")
 local i2 = items(A2)
-assert(i2["a.wav"].kind == "unused" and #A2.concerns.cross >= 1)
+assert(i2["a.wav"].kind == "unused" and #A2.concerns.shared >= 1)
 for _, e in ipairs(s2.envs) do
     if e == A2 then for _, m in ipairs(e.concerns.missing) do assert(m.ref:find("none.mp3", 1, true)) end end
 end
@@ -182,4 +185,15 @@ print("selection ok")
 
 os.execute("/bin/rm -rf '" .. R .. "'")
 os.execute("/bin/rm -f \"$HOME\"/.Trash/unused2.wav_*")
+-- move ---------------------------------------------------------------------
+do
+    local M = R .. "/mv"
+    w(M .. "/src/v1/Media/a.wav", "1"); w(M .. "/src/v2/Media/a.wav", "2"); w(M .. "/dst/v2/Media/a.wav", "old")
+    local left = C.move({ M .. "/src/v1/Media/a.wav", M .. "/src/v2/Media/a.wav" }, M .. "/src", M .. "/dst")
+    local function rd(p) local f = io.open(p, "rb"); local t = f and f:read("a"); if f then f:close() end return t end
+    assert(rd(M .. "/dst/v1/Media/a.wav") == "1" and not C.fexists(M .. "/src/v1/Media/a.wav"), "moved, place kept")
+    assert(rd(M .. "/dst/v2/Media/a.wav") == "old" and #left == 1 and left[1] == M .. "/src/v2/Media/a.wav", "never overwrites")
+    print("move ok")
+end
+
 print("ALL OK")

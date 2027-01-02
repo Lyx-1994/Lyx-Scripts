@@ -15,14 +15,14 @@ for _, e in ipairs(s.envs) do
         k[it.kind] = x; x.n = x.n + 1; x.b = x.b + it.size; if it.checked then x.c = x.c + 1 end
     end
     local parts = {}
-    for _, kind in ipairs({ "video", "wav", "unused", "undo", "bak" }) do
+    for _, kind in ipairs({ "used", "unused", "convert", "undo", "bak", "other", "project" }) do
         local x = k[kind]
         if x then parts[#parts + 1] = string.format("%s %d(%d✓) %.1fG", kind, x.n, x.c, x.b / G) end
     end
     local c = e.concerns
     print(string.format("\n[%s]%s  rpp %d  %s", e.name, e.locked and " 🔒" or "", #e.rpps, table.concat(parts, " | ")))
-    print(string.format("   concerns: missing %d  ambig %d  byname %d  cross %d  shared %d  fx %d  unreadable %d",
-        #c.missing, #c.ambig, #c.byname, #c.cross, #c.shared, #c.fx, #c.unreadable))
+    print(string.format("   concerns: missing %d  ambig %d  byname %d  shared %d  fx %d  unreadable %d",
+        #c.missing, #c.ambig, #c.byname, #c.shared, #c.fx, #c.unreadable))
     for i = 1, math.min(2, #c.missing) do print("     missing: " .. c.missing[i].rpp:match("[^/]*$") .. " -> " .. c.missing[i].ref) end
     for i = 1, math.min(2, #c.ambig) do print("     ambig:   " .. c.ambig[i].ref .. " (" .. c.ambig[i].n .. ")") end
 end
