@@ -1563,23 +1563,20 @@
       </version>
     </reapack>
     <reapack name="Lyx_Project slimmer.lua" type="script" desc="Lyx_Project slimmer">
-      <version name="2026.12.30.0528" author="Lyx" time="2026-12-30T05:28:29Z">
-        <changelog><![CDATA[[New] Tick or untick a whole kind at once (video, unused, WAV, undo, backup); drag across to set several
-[New] Right-click a file or folder to show it in Finder
-[New] Scans can be cancelled
-[Improve] Scanning runs in the background and is about twice as fast; a rescan is faster still
-[Improve] Converting is faster: more files at once, and each WAV is read once instead of twice
-[Improve] Projects keep their date, permissions and Finder tags when they are updated
-[Fix] Audio loaded by an FX (samplers, reverbs) is recognised and left alone
-[Fix] Files whose accented names are stored differently on disk are no longer taken for unused
-[Fix] A WAV that one project uses in a way that can't be updated is no longer converted
-[Fix] Files in the project's render folder are not ticked by default
-[Fix] Locking a folder no longer locks others whose name contains it
-[Fix] Missing ffmpeg is reported before starting
-[Fix] Closing the window while converting stops the conversion and removes its files
-[Fix] Files on other disks are never copied into the Trash of the system disk]]></changelog>
-        <source main="main" file="../Project Slimmer/Lyx_Project slimmer.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7f4aa30b010538220943d43fb555635b5c46a590/Project%20Slimmer/Lyx_Project%20slimmer.lua</source>
-        <source file="../Project Slimmer/slimmer_core.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/7f4aa30b010538220943d43fb555635b5c46a590/Project%20Slimmer/slimmer_core.lua</source>
+      <version name="2027.01.02.1416" author="Lyx" time="2027-01-02T14:16:37Z">
+        <changelog><![CDATA[[Improve] The whole folder is listed; a filter menu (eye) picks what is shown: used, unused, uncompressed, undo history, backup & auto-save, others
+[Improve] "Toggle all" kinds drop down as a column and act on the folder the cursor is in; click an empty spot to act on everything
+[New] Clean up can move the files to a folder instead of the Trash, keeping their folders
+[New] Clean up without compressing: untick Compress
+[Improve] Slower, finer mouse-wheel scrolling
+[Improve] Notes are written after the file they are about; a warning sign on a project folder sums them up. Borrowed and shared media are one note
+[New] Used files can be ticked, after a warning
+[New] Arrow keys move through the list: left / right close and open folders, Space ticks
+[New] Clicking a line in Notes jumps to its file
+[New] AIFF is converted too
+[Fix] Rescan no longer throws an error]]></changelog>
+        <source main="main" file="../Project Slimmer/Lyx_Project slimmer.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f603e4ccb5e606812f9516a27ea311f811dd3809/Project%20Slimmer/Lyx_Project%20slimmer.lua</source>
+        <source file="../Project Slimmer/slimmer_core.lua">https://github.com/Lyx-1994/Lyx-Scripts/raw/f603e4ccb5e606812f9516a27ea311f811dd3809/Project%20Slimmer/slimmer_core.lua</source>
       </version>
     </reapack>
     <reapack name="Lyx_Realive.lua" type="script" desc="Lyx_Realive">
